@@ -1,0 +1,332 @@
+// Shared by the standalone chart pages and their dashboard shadow roots.
+function createStrategyPicker(select, button, menu) {
+  let previous = "";
+  let prefix = "", lastKey = 0;
+  const rows = () => Array.from(menu.children);
+  const selected = () => menu.querySelector('[aria-checked="true"]');
+  const close = () => {
+    menu.hidden = true;
+    button.setAttribute("aria-expanded", "false");
+    prefix = "";
+  };
+  function open() {
+    menu.hidden = false;
+    const bounds = button.getBoundingClientRect();
+    menu.style.left = Math.max(4, Math.min(bounds.left, innerWidth - menu.offsetWidth - 4)) - bounds.left + "px";
+    button.setAttribute("aria-expanded", "true");
+    (selected() || menu.firstElementChild)?.focus();
+  }
+  button.onmousedown = e => { if (!menu.hidden) e.preventDefault(); };
+  button.onclick = () => menu.hidden ? open() : close();
+  button.onkeydown = e => {
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      open();
+    }
+  };
+  // Safari can blur a focused menu item before delivering a mouse click.
+  menu.onmousedown = e => {
+    const row = e.target.closest('[role="menuitemradio"]');
+    if (row && e.button === 0) {
+      e.preventDefault();
+      row.focus();
+    }
+  };
+  menu.onclick = e => {
+    const row = e.target.closest('[role="menuitemradio"]');
+    if (!row) return;
+    select.value = row.dataset.value;
+    close();
+    button.focus();
+    select.dispatchEvent(new Event("change", {bubbles: true}));
+  };
+  menu.onkeydown = e => {
+    const options = rows(), i = options.indexOf(e.target);
+    let next;
+    switch (e.key) {
+      case "Escape":
+        close();
+        button.focus();
+        e.stopPropagation();
+        break;
+      case "Tab":
+        close();
+        button.focus();
+        return;
+      case "Home": next = 0; break;
+      case "End": next = options.length - 1; break;
+      case "ArrowDown": next = (i + 1) % options.length; break;
+      case "ArrowUp": next = (i + options.length - 1) % options.length; break;
+      default:
+        if (e.key.length !== 1 || e.key === " " || e.altKey || e.ctrlKey || e.metaKey) return;
+        prefix = (performance.now() - lastKey < 650 ? prefix : "") + e.key.toLowerCase();
+        lastKey = performance.now();
+        next = options.findIndex(row => row.dataset.name.toLowerCase().startsWith(prefix));
+    }
+    e.preventDefault();
+    options[next]?.focus();
+  };
+  button.parentElement.addEventListener("focusout", e => {
+    if (!button.parentElement.contains(e.relatedTarget)) close();
+  });
+  document.addEventListener("pointerdown", e => {
+    if (!menu.hidden && !e.composedPath().includes(button.parentElement)) close();
+  });
+
+  function render(names, candidate, value, top) {
+    const ranked = new Map(top.map((row, i) => [row.strategy, {...row, rank: i + 1}]));
+    const ordered = [...new Set([...ranked.keys(), candidate, ...names])];
+    const choices = ordered.map(name => {
+      const isCandidate = name === candidate;
+      return {name, value: isCandidate ? "candidate" : name, label: (isCandidate ? "★ " : "") + name,
+              score: ranked.get(name)};
+    });
+    // A leaderboard link can select the raw rule. Its filtered counterpart
+    // keeps the rank badge and remains available when switching back.
+    if (value === candidate) {
+      choices.push({name:candidate, value:candidate, label:candidate + " (unfiltered)"});
+    }
+    const version = JSON.stringify(choices);
+    if (previous !== version) {
+      if (!menu.hidden) button.focus();
+      close();
+      select.replaceChildren();
+      menu.replaceChildren();
+      for (const choice of choices) {
+        const {name, value, label, score} = choice;
+        const option = new Option(label, value);
+        const row = document.createElement("button");
+        row.type = "button";
+        row.tabIndex = -1;
+        row.setAttribute("role", "menuitemradio");
+        row.dataset.value = value;
+        row.dataset.name = name;
+        row.textContent = label;
+        if (score) {
+          option.dataset.exit = score.exit_mode || "rr3_40";
+          const badge = document.createElement("span");
+          badge.className = "rank-badge rank-" + score.rank;
+          badge.textContent = score.rank;
+          badge.setAttribute("aria-hidden", "true");
+          row.prepend(badge);
+          const stats = document.createElement("small");
+          stats.textContent = (score.avgR > 0 ? "+" : "") + score.avgR + "R · " + score.trades + " trades";
+          row.append(stats);
+          let openLabel = "";
+          if (score.open_trade) {
+            const open = document.createElement("span");
+            open.className = "strategy-open";
+            open.textContent = score.open_stale ? "● Last open" : "● Open";
+            openLabel = "Simulated trade open as of " + score.open_as_of + " under the ranked exit";
+            open.title = openLabel;
+            row.append(open);
+          }
+          row.setAttribute("aria-label", "Rank " + score.rank + ", " + label + ", " + stats.textContent + (openLabel ? ", " + openLabel : ""));
+        }
+        select.add(option);
+        menu.append(row);
+      }
+      previous = version;
+    }
+    select.value = value;
+    for (const row of rows()) row.setAttribute("aria-checked", String(row.dataset.value === value));
+    const label = select.selectedOptions[0]?.text || "Choose strategy";
+    button.textContent = label + " ▾";
+    button.setAttribute("aria-label", "Strategy, " + label);
+  }
+  return {render, close};
+}
+
+function renderStockRanking(status, enabled, result) {
+  status.hidden = !enabled;
+  if (!enabled) return;
+
+  const ranks = result?.top_strategies;
+  let detail;
+  if (!result) {
+    detail = "Checking completed daily history…";
+  } else if (!Array.isArray(ranks)) {
+    detail = result.note || "Rankings are unavailable.";
+  } else if (ranks.length === 0) {
+    detail = "No strategy reached 3 closed trades under the 3R / 40-session exit.";
+  } else if (ranks.length < 5) {
+    detail = `${ranks.length} of 5 shown. Each strategy needs 3 closed trades under the 3R / 40-session exit.`;
+  } else {
+    detail = "Ranked by average net R after costs under the 3R / 40-session exit.";
+  }
+  const message = "Top 5 swing strategies · " + detail +
+    (ranks?.some(row => row.open_trade) ? " Open badges use the ranked exit and completed daily candles." : "");
+  if (status.textContent !== message) status.textContent = message;
+}
+
+function renderOpenSwingTrade(result, trade) {
+  if (!trade) return "";
+  const closed = trade.status === "CLOSED";
+  const direction = trade.side < 0 ? "short" : "long";
+  const date = value => new Date(typeof value === "number" ? value * 1000 : value + "T12:00:00+05:30").toLocaleDateString("en-IN", {
+    timeZone: "Asia/Kolkata", day: "numeric", month: "short", year: "numeric"
+  });
+  const price = value => value == null ? "—" : Number(value).toLocaleString("en-IN", {
+    style: "currency", currency: "INR"
+  });
+  const movePct = value => {
+    const entry = Number(trade.p_in), level = Number(value);
+    if (!Number.isFinite(entry) || entry <= 0 || !Number.isFinite(level)) return null;
+    const move = trade.side < 0 ? (entry / level - 1) * 100 : (level / entry - 1) * 100;
+    return `${move > 0 ? "+" : ""}${move.toFixed(2)}%`;
+  };
+  const priceLevel = (value, {fromEntry = true} = {}) => {
+    if (value == null) return "—";
+    const pct = fromEntry ? movePct(value) : null;
+    const color = pct == null ? "" : Number.parseFloat(pct) >= 0 ? "up" : "down";
+    return `${price(value)}${pct == null ? "" : ` <small class="level-pct ${color}">${pct} vs entry</small>`}`;
+  };
+  const group = (title, fields) => `<section><h3>${title}</h3><dl>
+    ${fields.map(([label, value]) => `<div><dt>${label}</dt><dd>${value}</dd></div>`).join("")}
+    </dl></section>`;
+  const net = trade.pct == null ? "—" : `${trade.pct > 0 ? "+" : ""}${trade.pct}%`;
+  const asOf = closed ? (trade.t_out ?? result.as_of) : result.as_of;
+  return `<div class="trade-detail-summary">
+    <div><span>${closed ? "Closed" : "Open"} · Simulated ${direction}</span><small>${closed ? "Exited" : "As of"} ${date(asOf)}${result.history_stale && !closed ? " · Daily data is behind" : ""}</small></div>
+    <div><strong data-return="${Math.sign(Number(trade.pct) || 0)}">${net}</strong><small>${closed ? "Net return after costs" : "Open return after costs"}</small></div>
+  </div>
+  ${group("Timing", [
+    ["Signal at close", trade.signal_date ? date(trade.signal_date) : "—"],
+    ["Entry at open", date(trade.entry_date || trade.t_in)],
+    ...(closed ? [["Exit date", date(trade.t_out)], ["Sessions held", trade.days ?? "—"], ["Exit reason", trade.reason || "Rule exit"]] : [["Sessions held", trade.days ?? "—"], ["Sessions until time exit", trade.sessions_left ?? "—"]]),
+  ])}
+  ${group("Price levels", [
+    ["Entry", priceLevel(trade.p_in, {fromEntry: false})], [closed ? "Exit price" : "Latest close", priceLevel(trade.p_out)],
+    ["Initial stop · risk", priceLevel(trade.stop)], ["Fixed target · potential", trade.target == null ? "None" : priceLevel(trade.target)],
+  ])}
+  <p class="trade-detail-note">${closed ? "This completed trade includes estimated costs and the selected exit rule." : "The entry session counts toward time held. The exit rule can close the trade sooner."}</p>`;
+}
+
+function showOpenSwingTrade(container, row, result, trade) {
+  if (container.querySelector(".open-trade-dialog")) return;
+  const dialog = document.createElement("dialog");
+  dialog.className = "open-trade-dialog";
+  const closed = trade?.status === "CLOSED";
+  const title = closed ? "Historical trade details" : "Open trade details";
+  dialog.setAttribute("aria-label", title);
+  dialog.dataset.theme = document.documentElement.classList.contains("dark") ? "dark" : "light";
+  dialog.innerHTML = `<header><div><h2>${title}</h2><div class="open-trade-context"></div></div>
+    <form method="dialog"><button type="submit" autofocus>Close</button></form></header>
+    ${renderOpenSwingTrade(result, trade)}`;
+  dialog.querySelector(".open-trade-context").textContent = [result.sym, result.strat, result.exit_name].filter(Boolean).join(" · ");
+  dialog.addEventListener("click", event => event.stopPropagation());
+  dialog.addEventListener("keydown", event => {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      dialog.close();
+    }
+  });
+  dialog.addEventListener("close", () => {
+    dialog.remove();
+    // The chart's periodic refresh can replace the row while the dialog is open.
+    const currentRow = row.isConnected ? row : container.querySelector('.open-trade-action[aria-haspopup="dialog"]');
+    const target = currentRow || container.querySelector("#strategy-button");
+    target?.focus({preventScroll: true});
+  }, {once: true});
+  container.append(dialog);
+  dialog.showModal();
+}
+
+function renderOpenRanked(host, stock, result, choose) {
+  host.hidden = !stock;
+  if (!stock) return;
+  const ranks = result?.top_strategies;
+  const opens = result?.open_strategies;
+  const key = JSON.stringify([result?.sym, result?.as_of, result?.history_stale, ranks, opens, result?.note]);
+  if (host.dataset.key === key) return;
+  host.dataset.key = key;
+  host.replaceChildren();
+  const button = document.createElement("button");
+  button.type = "button";
+  button.disabled = true;
+  host.append(button);
+  if (!result) {
+    button.textContent = "Checking open trades…";
+    button.title = result?.note || "";
+    return;
+  }
+  if (!Array.isArray(opens)) {
+    button.textContent = result.note ? "Open trades unavailable · insufficient history" : "Open trades unavailable";
+    button.title = result.note || "";
+    return;
+  }
+  button.disabled = !opens.length;
+  const count = opens.length === 1 ? "1 open simulated trade" : opens.length + " open simulated trades";
+  button.textContent = opens.length ? "● " + count : "No open simulated trades";
+  if (result.history_stale) button.textContent += " · Last data " + result.as_of;
+  button.title = "Checks all strategies at the daily close on " + result.as_of + " · 3R or 40 sessions";
+  if (!opens.length) return;
+  const picks = opens.filter(row => row.pick);
+  const today = opens.filter(row => row.opened_today);
+  const notice = document.createElement("span");
+  notice.setAttribute("role", "status");
+  notice.className = "open-notice";
+  if (today.length) {
+    notice.textContent = result.sym + " · " + today.length + " opened today";
+    notice.title = today.map(row => row.strategy).join(", ");
+  }
+  host.append(notice);
+
+  function strategyButton(row, prefix) {
+    const action = document.createElement("button");
+    action.type = "button";
+    const score = row.avgR == null ? "" : " · " + (row.avgR > 0 ? "+" : "") + row.avgR + "R";
+    action.textContent = prefix + row.strategy + score + (row.opened_today ? " · Today" : "");
+    if (row.opened_today) action.className = "entered-today";
+    action.title = row.entry_date ? "Entry " + row.entry_date + " · " + row.trades + " closed trades · 3R or 40 sessions" : button.title;
+    action.onclick = () => {
+      if (!choices.hidden) toggle();
+      button.focus();
+      choose(row);
+    };
+    return action;
+  }
+  const choices = document.createElement("div");
+  choices.hidden = true;
+  const summary = document.createElement("div");
+  summary.className = "open-picks";
+  for (const row of picks) {
+    summary.append(strategyButton(row, "Pick " + row.pick + " · "));
+  }
+  // Fill unused slots by entry date without assigning a performance rank.
+  const recent = opens.filter(row => !row.pick && row.entry_date)
+    .sort((a, b) => b.entry_date.localeCompare(a.entry_date) || b.trades - a.trades ||
+      a.strategy.localeCompare(b.strategy))
+    .slice(0, Math.max(0, 2 - picks.length));
+  for (const row of recent) {
+    const action = strategyButton(row, "Recent · ");
+    const date = new Date(row.entry_date + "T12:00:00+05:30").toLocaleDateString("en-IN", {
+      timeZone: "Asia/Kolkata", day: "numeric", month: "short"
+    });
+    if (!row.opened_today) action.textContent += " · " + date;
+    action.textContent += " · " + row.trades + " closed";
+    action.classList.add("recent-entry");
+    summary.append(action);
+  }
+  const note = document.createElement("div");
+  note.className = "muted";
+  note.textContent = (result.history_stale ? "Historical · " : "") +
+    (picks.length ? "Picks ranked by average net R with 3+ closed trades." :
+      "Each open strategy has fewer than 3 closed trades.") +
+    (recent.length ? " Recent entries are unranked." : "") +
+    " · 3R or 40 sessions · Daily close " + result.as_of;
+  if (!("pick" in opens[0])) note.textContent = "Restart Market Lab to load open strategy picks and entry dates.";
+  host.append(summary, note, choices);
+  function toggle() {
+    choices.hidden = !choices.hidden;
+    button.setAttribute("aria-expanded", String(!choices.hidden));
+  }
+  button.setAttribute("aria-expanded", "false");
+  button.onclick = toggle;
+  for (const row of opens) {
+    const rank = ranks?.findIndex(item => item.strategy === row.strategy) ?? -1;
+    const prefix = rank >= 0 ? "Top 5 #" + (rank + 1) + " · " : "";
+    choices.append(strategyButton(row, prefix));
+  }
+}

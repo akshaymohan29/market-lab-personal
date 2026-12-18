@@ -19,6 +19,8 @@ import pandas as pd
 
 from . import market as M
 from . import smc
+from . import data_control as DC
+from . import live_prices as LP
 
 SPARK = "https://query2.finance.yahoo.com/v7/finance/spark?symbols={}&range=1d&interval=1m"
 INDICES = {"NIFTY": "^NSEI", "BANKNIFTY": "^NSEBANK", "SENSEX": "^BSESN"}
@@ -57,6 +59,7 @@ def sector_of(sym, industry):
 STATE = {"stocks": {}, "indices": {}, "meta": {}, "daily": {}, "daily_idx": {}, "industry": {}, "trail": {},
          "time": None, "errors": 0, "slow_until": 0}
 GOT, LOCK = {}, threading.Lock()
+_CHART_CACHE = {}
 
 
 def fno_list():
@@ -89,11 +92,15 @@ def spark(symbols):
 
 def fetch(ysyms):
     for i in range(0, len(ysyms), 20):
+        batch = [y for y in ysyms[i:i + 20] if DC.allowed(y.removesuffix(".NS")) or y in INDICES.values()]
+        if not batch:
+            continue
         try:
-            GOT.update(spark(ysyms[i:i + 20]))
+            GOT.update(spark(batch))
             STATE["errors"] = 0
         except Exception as e:
             STATE["errors"] += 1
+            DC.advance("quotes", ", ".join(batch), error=e)
             if "429" in str(e):
                 STATE["slow_until"] = time.time() + 120      # Yahoo asks us to slow down: do
                 return
@@ -109,7 +116,14 @@ def daily_bars(y, rng="3mo"):
 
 def load_daily(symbols, log=print):
     out, today = {}, M.now_ist().date()
+    symbols = DC.selected(symbols)
+    DC.begin("levels", "Smart Money daily levels", len(symbols))
     for i, s in enumerate(symbols):
+        if not DC.allowed(s):
+            DC.advance("levels", s)
+            continue
+        DC.set_current("levels", s)
+        error = None
         try:
             df = daily_bars(s + ".NS")
             past = df[[t.tz_convert(M.IST).date() < today for t in df.index]]
@@ -117,11 +131,13 @@ def load_daily(symbols, log=print):
                 rng = (past["high"] - past["low"]) / past["close"] * 100
                 out[s] = {"pdh": float(past["high"].iloc[-1]), "pdl": float(past["low"].iloc[-1]),
                           "pdc": float(past["close"].iloc[-1]), "range": float(rng.iloc[-20:].mean())}
-        except Exception:
-            pass
+        except Exception as exc:
+            error = exc
+        DC.advance("levels", s, error)
         if i % 50 == 0:
             log(f"daily levels {i}/{len(symbols)}")
         time.sleep(0.2)
+    DC.finish("levels")
     return out
 
 
@@ -159,40 +175,37 @@ def _read(df, daily=None):
                    for e in r["chart"]["events"] if e["time"] >= int(df.index[0].timestamp())]}
 
 
-def _angel_closes(sym, yahoo):
-    """Prefer Angel One's live 1-minute closes; Yahoo fills only the minutes before the live feed started."""
-    try:
-        from lab import angel as AN
-        m = AN.minute_closes(sym)
-    except Exception:
-        return yahoo, False
-    if len(m) < 2:
+def _live_closes(sym, yahoo, choice):
+    """Use live minute closes and keep public candles where the stream lacks coverage."""
+    m = LP.minute_closes(sym, choice)
+    if not m:
         return yahoo, False
     s = pd.Series(list(m.values()), index=pd.to_datetime(list(m.keys()), unit="s", utc=True)).sort_index()
     if yahoo is not None and len(yahoo):
-        before = yahoo[yahoo.index < s.index[0]]
-        s = pd.concat([before, s])
+        s = pd.concat([yahoo[~yahoo.index.isin(s.index)], s]).sort_index()
     return s, True
 
 
 def cycle(stocks_too, structure):
     meta = STATE["meta"]
-    syms = list(meta)
+    syms = DC.selected(meta)
+    choice = LP.source()
     fetch(([s + ".NS" for s in syms] if stocks_too else []) + list(INDICES.values()))
     now_m = M.minute_now()
     if stocks_too:
         stocks = {}
         for s in syms:
             g, nse, dly = GOT.get(s + ".NS"), meta[s], STATE["daily"].get(s)
-            ltp = (g or {}).get("ltp") or nse.get("ltp")
-            prev = nse.get("prev") or (g or {}).get("prev")
-            cl, ang = _angel_closes(s, g["closes"] if g else None)
-            opn = nse.get("open") or (float(cl.iloc[0]) if cl is not None and len(cl) else None)
+            tick = LP.quote(s, choice) or {}
+            ltp = tick.get("ltp") or (g or {}).get("ltp") or nse.get("ltp")
+            prev = tick.get("prev") or nse.get("prev") or (g or {}).get("prev")
+            cl, live = _live_closes(s, g["closes"] if g else None, choice)
+            opn = tick.get("open") or nse.get("open") or (float(cl.iloc[0]) if cl is not None and len(cl) else None)
             if not (ltp and prev and opn):
                 continue
             fo = (ltp / opn - 1) * 100
             ind = STATE["industry"].get(s, "")
-            row = {"src": "angel" if ang else "yahoo", "sym": s, "name": nse["name"], "sector": sector_of(s, ind), "ltp": round(ltp, 2), "pct": round((ltp / prev - 1) * 100, 2),
+            row = {"src": choice[0] if live or tick else "yahoo", "sym": s, "name": nse["name"], "sector": sector_of(s, ind), "ltp": round(ltp, 2), "pct": round((ltp / prev - 1) * 100, 2),
                    "from_open": round(fo, 2), "disp": round(fo / ((dly or {}).get("range") or 2.0), 2), "path": path(cl, opn),
                    "value_cr": nse.get("value_cr"), "ffmc": nse.get("ffmc", 0)}
             b = bars5(cl, opn)
@@ -200,7 +213,8 @@ def cycle(stocks_too, structure):
                 row["bars"] = [[round(float(x), 2) for x in r] for r in b[["open", "high", "low", "close"]].values]
             if dly:
                 row["pdh"], row["pdl"] = round(dly["pdh"], 2), round(dly["pdl"], 2)
-                row["liq"] = [k for k, hit in (("PDH", (nse.get("high") or 0) > dly["pdh"]), ("PDL", 0 < (nse.get("low") or 1e12) < dly["pdl"])) if hit]
+                hi, lo = tick.get("high") or nse.get("high"), tick.get("low") or nse.get("low")
+                row["liq"] = [k for k, hit in (("PDH", (hi or 0) > dly["pdh"]), ("PDL", 0 < (lo or 1e12) < dly["pdl"])) if hit]
             old = STATE["stocks"].get(s, {})
             if structure or "read" not in old:
                 rd = _read(b)
@@ -221,18 +235,20 @@ def cycle(stocks_too, structure):
         stocks = STATE["stocks"]
     idx = {}
     for k, y in INDICES.items():
-        g = GOT.get(y)
-        if not g or not g["ltp"]:
+        g = GOT.get(y) or {}
+        tick = LP.quote(k, choice) or {}
+        ltp, prev = tick.get("ltp") or g.get("ltp"), tick.get("prev") or g.get("prev")
+        if not ltp:
             continue
-        cl, _ = _angel_closes(k, g["closes"])
-        base = float(cl.iloc[0]) if len(cl) else g["ltp"]
+        cl, _ = _live_closes(k, g.get("closes"), choice)
+        base = tick.get("open") or (float(cl.iloc[0]) if cl is not None and len(cl) else ltp)
         b = bars5(cl, base)
         old = STATE["indices"].get(k, {})
         rd = _read(b, STATE["daily_idx"].get(k)) if structure or not old.get("read") else old.get("read")
-        idx[k] = {"ltp": round(g["ltp"], 2), "pct": round((g["ltp"] / g["prev"] - 1) * 100, 2) if g["prev"] else None,
-                  "from_open": round((g["ltp"] / base - 1) * 100, 2), "path": path(cl, base),
+        idx[k] = {"ltp": round(ltp, 2), "pct": round((ltp / prev - 1) * 100, 2) if prev else None,
+                  "from_open": round((ltp / base - 1) * 100, 2), "path": path(cl, base),
                   "bars": [[round(float(x), 2) for x in r] for r in b[["open", "high", "low", "close"]].values] if b is not None else [],
-                  "read": rd, "expiry": next_expiry(k), "delay": int(time.time() - g["time"]) if g.get("time") else None}
+                  "read": rd, "expiry": next_expiry(k), "delay": int(time.time() - (tick.get("t") or g["time"])) if tick.get("t") or g.get("time") else None}
     with LOCK:
         STATE.update(stocks=stocks, indices=idx, time=datetime.now(timezone.utc).isoformat(timespec="seconds"))
 
@@ -256,15 +272,13 @@ def next_expiry(key):
 
 
 def _live(rows, idx):
-    """Overlay Angel One's live ticks (when the feed is on) on the last computed rows: price, change,
-    move since the open and displacement are re-derived from the tick; ranks are re-sorted."""
-    try:
-        from lab import angel as AN
-    except Exception:
+    """Overlay broker prices on the last computed tape and re-rank its stocks."""
+    mode, ready = LP.source()
+    if not ready:
         return rows, idx
-    if AN.STATUS.get("state") != "live" or not AN.HUB:
+    hub = LP.snapshot(mode)
+    if not hub:
         return rows, idx
-    hub = AN.snapshot()
     out = []
     for r in rows:
         k = hub.get(r["sym"])
@@ -272,7 +286,7 @@ def _live(rows, idx):
             r = dict(r)
             fo = (k["ltp"] / k["open"] - 1) * 100
             scale = (r["disp"] / r["from_open"]) if r.get("from_open") else (1 / 2.0)
-            r.update(ltp=round(k["ltp"], 2), pct=round((k["ltp"] / k["prev"] - 1) * 100, 2), from_open=round(fo, 2), disp=round(fo * scale, 2), live=True)
+            r.update(ltp=round(k["ltp"], 2), pct=round((k["ltp"] / k["prev"] - 1) * 100, 2), from_open=round(fo, 2), disp=round(fo * scale, 2), live=True, src=mode)
         out.append(r)
     bull = sorted([r for r in out if r["from_open"] > 0], key=lambda r: -r["disp"])
     bear = sorted([r for r in out if r["from_open"] <= 0], key=lambda r: r["disp"])
@@ -301,26 +315,43 @@ def snapshot(paths=True):
         secs.setdefault(r["sector"], []).append(r)
     sectors = sorted([{"name": k, "pct": round(float(np.mean([r["pct"] for r in v])), 2), "up": sum(r["pct"] > 0 for r in v),
                        "down": sum(r["pct"] < 0 for r in v), "n": len(v)} for k, v in secs.items()], key=lambda s: -s["pct"])
-    return {"time": STATE["time"], "market": M.market_status(), "errors": STATE["errors"], "indices": idx, "stocks": stocks,
+    return {"time": STATE["time"], "market": M.market_status(), "last_session": M.previous_trading_day().isoformat(), "errors": STATE["errors"], "indices": idx, "stocks": stocks,
             "sectors": sectors, "bull": [r["sym"] for r in sorted(stocks, key=lambda r: r.get("rank", 999)) if r.get("side") == "bull"],
             "bear": [r["sym"] for r in sorted(stocks, key=lambda r: r.get("rank", 999)) if r.get("side") == "bear"]}
 
 
 def quote(sym):
     """Fresh last price of one symbol (for the pop-up chart's live candle): the live tick when the feed is on."""
-    try:
-        from lab import angel as AN
-        k = AN.HUB.get(sym) if AN.STATUS.get("state") == "live" else None
-        if k and k.get("ltp"):
-            return {"ltp": k["ltp"], "time": int(time.time()), "prev": k.get("prev"), "live": True}
-    except Exception:
-        pass
+    k = LP.quote(sym)
+    if k and k.get("ltp"):
+        return {"ltp": k["ltp"], "time": k.get("t"), "prev": k.get("prev"), "live": True}
     y = INDICES.get(sym, sym if sym.startswith("^") else sym + ".NS")
     m = M.get_json(f"https://query1.finance.yahoo.com/v8/finance/chart/{urllib.parse.quote(y)}?interval=1m&range=1d", 8)["chart"]["result"][0]["meta"]
     return {"ltp": m.get("regularMarketPrice"), "time": m.get("regularMarketTime"), "prev": m.get("chartPreviousClose")}
 
 
-def chart(sym, tf="5m"):
+def chart(sym, tf="5m", force=False):
+    from lab import bars as B
+    if not B.valid_symbol(sym) or tf not in DC.TIMEFRAMES:
+        raise ValueError("Invalid stock symbol or chart timeframe.")
+    sym = sym.upper()
+    with B.bar_lock(sym, tf):
+        hit = _CHART_CACHE.get((sym, tf))
+        if not force and hit and time.time() - hit[0] < 30:
+            return hit[1]
+        try:
+            result = _download_chart(sym, tf)
+        except Exception as exc:
+            DC.record_chart(sym, tf, None, error=exc)
+            raise
+        _CHART_CACHE[(sym, tf)] = (time.time(), result)
+        if len(_CHART_CACHE) > 100:
+            del _CHART_CACHE[next(iter(_CHART_CACHE))]
+        return result
+
+
+def _download_chart(sym, tf):
+    from lab import bars as B
     rng = {"1m": "5d", "5m": "1mo", "15m": "60d", "60m": "2y", "1d": "5y"}[tf]
     y = INDICES.get(sym, sym if sym.startswith("^") else sym + ".NS")
     d = M.get_json(f"https://query1.finance.yahoo.com/v8/finance/chart/{urllib.parse.quote(y)}?interval={tf}&range={rng}")["chart"]["result"][0]
@@ -328,27 +359,43 @@ def chart(sym, tf="5m"):
     df = pd.DataFrame({k: o[k] for k in ("open", "high", "low", "close", "volume")},
                       index=pd.to_datetime(d["timestamp"], unit="s", utc=True)).dropna(subset=["open", "high", "low", "close"])
     df["volume"] = df["volume"].fillna(0)
+    df = df[~df.index.duplicated(keep="last")].sort_index()
+    if tf == "1d":
+        df = B.daily_sessions(df)
+    else:
+        minutes = df.index.tz_convert(M.IST).hour * 60 + df.index.tz_convert(M.IST).minute
+        df = df[(minutes >= 555) & (minutes < 930)]
+    if df.empty:
+        raise ValueError("The provider returned no regular-session candles.")
+    for column in ("open", "high", "low", "close"):
+        if not np.isfinite(df[column]).all() or (df[column] <= 0).any():
+            raise ValueError("The provider returned invalid candle prices.")
+    if ((df.high < df[["open", "close", "low"]].max(axis=1)) | (df.low > df[["open", "close", "high"]].min(axis=1))).any():
+        raise ValueError("The provider returned inconsistent candle highs or lows.")
+    B.save(sym, tf, df.tz_convert(M.IST))
+    freshness = DC.record_chart(sym, tf, df, quote_time=d["meta"].get("regularMarketTime"))
     daily = None
     if tf != "1d":
         try:
             daily = daily_bars(y)
-        except Exception:
-            pass
+        except Exception as exc:
+            freshness["message"] += " Daily context download failed: " + str(exc)[:120]
     rd = smc.read(df, 2 if tf in ("1m", "5m") else 3, daily) if len(df) >= 30 else None
     m = d["meta"]
-    return {"sym": sym, "tf": tf, "ltp": m.get("regularMarketPrice"), "prev": m.get("chartPreviousClose"),
+    return {"sym": sym, "tf": tf, "ltp": m.get("regularMarketPrice"), "prev": m.get("chartPreviousClose"), "time": m.get("regularMarketTime"), "freshness": freshness,
             "candles": [{"time": int(t.timestamp()), "open": r.open, "high": r.high, "low": r.low, "close": r.close, "volume": r.volume}
                         for t, r in df.iterrows()], "read": rd}
 
 
 def run(log=print):
-    last = {"day": None, "nse": 0, "stocks": 0, "struct": 0}
+    last = {"day": None, "nse": 0, "stocks": 0, "struct": 0, "scope": -1}
     while True:
         try:
+            DC.begin("quotes", "Smart Money quotes and index data")
             today = M.now_ist().date()
-            if last["day"] != today:
+            if last["day"] != today or last["scope"] != DC.revision():
                 STATE["industry"], STATE["meta"] = industries(), fno_list()
-                last.update(day=today, nse=time.time())
+                last.update(day=today, nse=time.time(), scope=DC.revision())
                 log(f"{len(STATE['meta'])} F&O stocks; loading daily levels")
                 STATE["daily_idx"] = {}
                 for k, y in INDICES.items():
@@ -375,6 +422,8 @@ def run(log=print):
                     last["struct"] = time.time()
             elif live and not slow:
                 cycle(False, False)
+            DC.finish("quotes")
         except Exception as e:
+            DC.finish("quotes", error=e)
             log(f"feed: {e}")
         time.sleep(4 if M.is_open() else 60)

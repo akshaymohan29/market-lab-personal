@@ -1,10 +1,13 @@
 """Portfolio simulation for swing systems: Rs 10 lakh, at most K positions of equal size, signals taken in order
 of relative strength when a slot is free, marked to market every day on closing prices, delivery costs on
 every round trip. Benchmarks: Nifty 50 and the equal-weight universe (same survivorship bias as the tests)."""
+from decimal import Decimal
+
 import numpy as np
 import pandas as pd
 
 from . import bars as B
+from . import capital as accounting
 from . import swing as S
 
 
@@ -13,7 +16,9 @@ def panels():
     for p in sorted((B.ROOT / "1d").glob("*.pkl")):
         if p.stem in B.INDICES:
             continue
-        d = pd.read_pickle(p)
+        d = B.load(p.stem, "1d")
+        if d is None:
+            continue
         d = d[d.volume > 0]
         d = d[~d.index.duplicated(keep="last")]
         idx = [x.date() for x in d.index]
@@ -24,58 +29,88 @@ def panels():
 
 def simulate(trades, O, C, k=10, capital=1_000_000, start=None, mkt=None):
     """trades: rows with sym, d_in, d_out, gross (entry at d_in open, exit price implied by gross)."""
-    t = trades.sort_values(["d_in", "rs63"], ascending=[True, False])
+    t = trades.sort_values(["d_in", "rs63", "sym"], ascending=[True, False, True])
     if start is not None:
         t = t[pd.to_datetime(t.d_in) >= pd.Timestamp(start)]
     by_day = {d: g for d, g in t.groupby("d_in")}
     dates = [d for d in C.index if (start is None or pd.Timestamp(d) >= pd.Timestamp(start))]
-    cash, pos, eq, log = capital, {}, [], []
+    cash, pos, marks, eq, log = accounting.money(Decimal(str(capital))), {}, {}, [], []
+    debits = {}
+    O = O.reindex(index=dates, columns=C.columns)
     for d in dates:
-        # exits first (at the trade's own exit price, after costs)
-        for sym in [s for s, p in pos.items() if p["d_out"] <= d]:
-            p = pos.pop(sym)
-            px = p["entry"] * (1 + p["gross"] / 100)
-            cash += p["sh"] * px - p["sh"] * p["entry"] * S.COST
-            log.append({**p, "pnl": p["sh"] * (px - p["entry"]) - p["sh"] * p["entry"] * S.COST})
+        # Revalue overnight holdings at the open. Carry the last mark if an open is missing.
+        for sym in pos:
+            px = O.at[d, sym]
+            if np.isfinite(px) and px > 0:
+                marks[sym] = Decimal(str(px))
         if d in by_day and (mkt is None or mkt.get(d, True)):
-            value = cash + sum(p["sh"] * C.at[d, s] if np.isfinite(C.at[d, s]) else p["sh"] * p["entry"] for s, p in pos.items())
+            value = cash + sum(accounting.money(p["sh"] * marks[s]) for s, p in pos.items())
             for _, r in by_day[d].iterrows():
                 if len(pos) >= k or r.sym in pos:
                     continue
                 e = O.at[d, r.sym] if r.sym in O.columns else np.nan
                 if not np.isfinite(e) or e <= 0:
                     continue
-                alloc = min(value / k, cash)
-                sh = int(alloc // e)
-                if sh <= 0:
+                entry = Decimal(str(e))
+                sh, debit = accounting.position(min(value / k, cash), entry)
+                if not sh:
                     continue
-                cash -= sh * e
-                pos[r.sym] = {"sym": r.sym, "sh": sh, "entry": e, "d_in": d, "d_out": r.d_out, "gross": r.gross, "strat": r.strat}
-        mtm = cash + sum(p["sh"] * (C.at[d, s] if np.isfinite(C.at[d, s]) else p["entry"]) for s, p in pos.items())
-        eq.append((d, mtm))
-    e = pd.Series(dict(eq))
+                cash -= debit
+                marks[r.sym] = entry
+                pos[r.sym] = {"sym": r.sym, "sh": sh, "entry": e, "d_in": d, "d_out": r.d_out,
+                              "gross": r.gross, "strat": r.strat, "reason": r.get("reason")}
+                debits[r.sym] = debit
+        # All morning orders compete for the cash and slots available before today's exits.
+        for sym in list(pos):
+            p = pos[sym]
+            if p["reason"] != "open" and p["d_out"] <= d:
+                exit_price = Decimal(str(p["entry"])) * (1 + Decimal(str(p["gross"])) / 100)
+                credit = accounting.money(p["sh"] * exit_price)
+                cash += credit
+                log.append({**p, "pnl": float(credit - debits.pop(sym))})
+                del pos[sym], marks[sym]
+            else:
+                px = C.at[d, sym]
+                if np.isfinite(px) and px > 0:
+                    marks[sym] = Decimal(str(px))
+        mtm = cash + sum(accounting.money(p["sh"] * marks[s]) for s, p in pos.items())
+        eq.append((d, float(mtm)))
+    e = pd.Series(dict(eq), dtype=float)
+    e.attrs["initial_equity"] = capital
     return e, pd.DataFrame(log)
 
 
-def metrics(e):
+def metrics(e, initial_equity=None):
     e = e.dropna()
+    if e.empty:
+        return {"CAGR%": None, "maxDD%": None, "Sharpe": None, "years%": {}}
+    if initial_equity is None:
+        initial_equity = e.attrs.get("initial_equity", e.iloc[0])
     yrs = (pd.Timestamp(e.index[-1]) - pd.Timestamp(e.index[0])).days / 365.25
-    r = e.pct_change().dropna()
-    dd = (e / e.cummax() - 1).min() * 100
-    by_year = e.groupby(pd.to_datetime(e.index).year).agg(["first", "last"])
-    return {"CAGR%": round(((e.iloc[-1] / e.iloc[0]) ** (1 / yrs) - 1) * 100, 1), "maxDD%": round(dd, 1),
-            "Sharpe": round(r.mean() / r.std() * np.sqrt(252), 2) if r.std() else 0,
-            "years%": {int(y): round((v["last"] / v["first"] - 1) * 100, 1) for y, v in by_year.iterrows()}}
+    r = e / e.shift(1, fill_value=initial_equity) - 1
+    dd = (e / e.cummax().clip(lower=initial_equity) - 1).min() * 100
+    year_ends = e.groupby(pd.to_datetime(e.index).year).last()
+    year_returns = year_ends / year_ends.shift(1, fill_value=initial_equity) - 1
+    return {"CAGR%": round(((e.iloc[-1] / initial_equity) ** (1 / yrs) - 1) * 100, 1) if yrs > 0 else None,
+            "maxDD%": round(dd, 1), "Sharpe": round(r.mean() / r.std() * np.sqrt(252), 2) if r.std() > 0 else 0,
+            "years%": {int(y): round(ret * 100, 1) for y, ret in year_returns.items()}}
+
+
+def equal_weight_returns(C):
+    r = C.pct_change(fill_method=None)
+    return r.where(r.abs() < 0.35).mean(axis=1).fillna(0)
 
 
 def bench(C, start):
     n = B.load("NIFTY", "1d").close
     n = pd.Series(n.values, index=[x.date() for x in n.index])
-    n = n[[pd.Timestamp(x) >= pd.Timestamp(start) for x in n.index]]
-    r = C.pct_change(fill_method=None)
-    r = r.where(r.abs() < 0.35).mean(axis=1).fillna(0)
-    ew = (1 + r[[pd.Timestamp(x) >= pd.Timestamp(start) for x in r.index]]).cumprod()
-    return n / n.iloc[0] * 1e6, ew * 1e6
+    dates = C.index[pd.to_datetime(C.index) >= pd.Timestamp(start)]
+    prior = n[pd.to_datetime(n.index) < pd.Timestamp(start)]
+    base = prior.iloc[-1] if len(prior) else n.iloc[0]
+    nifty = n.reindex(dates, method="ffill") / base * 1e6
+    equal_weight = (1 + equal_weight_returns(C).loc[dates]).cumprod() * 1e6
+    nifty.attrs["initial_equity"] = equal_weight.attrs["initial_equity"] = 1e6
+    return nifty, equal_weight
 
 
 def momentum(C, start, top=20, every=21, regime=True):
@@ -98,4 +133,6 @@ def momentum(C, start, top=20, every=21, regime=True):
             val *= 1 - changed * S.COST
             hold = new
         out.append((d, val))
-    return pd.Series(dict(out))
+    e = pd.Series(dict(out))
+    e.attrs["initial_equity"] = 1e6
+    return e

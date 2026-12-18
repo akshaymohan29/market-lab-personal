@@ -1,7 +1,8 @@
 """First-time setup: download the daily price history and run the swing backtest on YOUR computer, so the
 Swing Lab, the stock radar and the charts' swing trades have something to show. Takes about 10-20 minutes.
     python -m lab.setup              # daily + 5-minute data (Smart Money replay) and the swing backtest
-    python -m lab.setup --intraday   # also 5-minute / hourly data and the intraday research (another ~40 minutes)
+    python -m lab.setup --intraday   # also hourly data and the 5-minute / hourly intraday research
+    python -m lab.setup --cached     # rebuild from local files without downloads
 Run it again any time to refresh."""
 import sys
 import time
@@ -12,16 +13,20 @@ from . import bars as B
 def main():
     t0 = time.time()
     intraday = "--intraday" in sys.argv
-    syms = list(B.INDICES) + B.universe()
-    print(f"1/4  downloading daily and 5-minute history for {len(syms)} stocks and indices (polite, one at a time)...", flush=True)
-    B.fetch_all(syms, tfs=("1d", "5m") + (("60m",) if intraday else ()), fresh_hours=12, log=lambda m: print("     " + m, flush=True))
-    print("2/4  company sectors and sizes from NSE (for the Swing Lab's stock profile)...", flush=True)
-    try:
-        from sx import universe as U
-        U.U["list"] = U.nifty500()
-        U.build_classification(log=lambda m: print("     " + m, flush=True))
-    except Exception as e:
-        print(f"     skipped ({str(e)[:80]}); the dashboard fills it in later", flush=True)
+    cached = "--cached" in sys.argv
+    if cached:
+        print("1–2/4  using cached bars and company classifications", flush=True)
+    else:
+        syms = list(B.INDICES) + B.universe()
+        print(f"1/4  downloading daily and 5-minute history for {len(syms)} stocks and indices...", flush=True)
+        B.fetch_all(syms, tfs=("1d", "5m") + (("60m",) if intraday else ()), fresh_hours=12, log=lambda m: print("     " + m, flush=True))
+        print("2/4  company sectors and sizes from NSE for the Swing Lab profile...", flush=True)
+        try:
+            from sx import universe as U
+            U.U["list"] = U.nifty500()
+            U.build_classification(log=lambda m: print("     " + m, flush=True))
+        except Exception as e:
+            print(f"     skipped ({str(e)[:80]}); the dashboard fills it in later", flush=True)
     print("3/4  running the swing backtest...", flush=True)
     from . import swing
     t = swing.run_all()

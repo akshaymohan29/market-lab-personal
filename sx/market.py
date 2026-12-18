@@ -8,6 +8,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import pandas as pd
+from sm import data_control as DC
 
 IST = ZoneInfo("Asia/Kolkata")
 UA = {"User-Agent": "Mozilla/5.0"}
@@ -18,8 +19,9 @@ HOLI = DATA / "holidays.json"
 
 def get(url, timeout=20):
     req = urllib.request.Request(url, headers=UA)
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        return r.read()
+    with DC.request(url):
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return r.read()
 
 
 def get_json(url, timeout=20):

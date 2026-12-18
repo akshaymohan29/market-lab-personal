@@ -3,6 +3,8 @@ uses bars up to and including i (signals are acted on at the NEXT bar's open).""
 import numpy as np
 import pandas as pd
 
+SWING_CONFIRM_BARS = 2
+
 
 def ema(x, n):
     return pd.Series(x).ewm(span=n, adjust=False).mean().values
@@ -38,10 +40,11 @@ def supertrend(h, l, c, atr, mult=3.0):
     return d, np.where(d > 0, fu, fd)
 
 
-def swings(h, l, k=2):
-    """Fractal swing highs/lows, CONFIRMED k bars later: arrays hold the last confirmed level at each bar."""
+def swings(h, l, k=SWING_CONFIRM_BARS, *, return_events=False):
+    """Last confirmed swing levels, optionally with a mask marking each new low confirmation."""
     n = len(h)
     sh, sl = np.full(n, np.nan), np.full(n, np.nan)
+    low_confirmed = np.zeros(n, dtype=bool)
     last_h = last_l = np.nan
     for i in range(2 * k, n):
         j = i - k
@@ -49,8 +52,9 @@ def swings(h, l, k=2):
             last_h = h[j]
         if l[j] == l[j - k:i + 1].min():
             last_l = l[j]
+            low_confirmed[i] = True
         sh[i], sl[i] = last_h, last_l
-    return sh, sl
+    return (sh, sl, low_confirmed) if return_events else (sh, sl)
 
 
 def mirror(df):
@@ -123,11 +127,22 @@ def build(df, daily, tf_min=5, index_feat=None, sign=1):
     f["lod"] = group_cum(l, day, "cummin")
     f["hod_prev"] = np.where(first, np.nan, shift(f["hod"]))
     f["lod_prev"] = np.where(first, np.nan, shift(f["lod"]))
-    nb15, nb30 = max(1, 15 // tf_min), max(1, 30 // tf_min)
-    for name, nb in (("or15", nb15), ("or30", nb30)):
-        hh = pd.Series(np.where(k < nb, h, np.nan)).groupby(day).transform("max").values
-        ll = pd.Series(np.where(k < nb, l, np.nan)).groupby(day).transform("min").values
-        f[name + "h"], f[name + "l"] = np.where(k >= nb, hh, np.nan), np.where(k >= nb, ll, np.nan)   # known only after
+    offset = mins - 555
+    for name, minutes in (("or15", 15), ("or30", 30)):
+        if minutes < tf_min:
+            f[name + "h"] = np.full(len(c), np.nan)
+            f[name + "l"] = np.full(len(c), np.nan)
+            continue
+        in_range = (offset >= 0) & (offset < minutes) & (offset % tf_min == 0)
+        opening = pd.DataFrame({"day": day[in_range], "offset": offset[in_range],
+                                "high": h[in_range], "low": l[in_range]})
+        ranges = opening.groupby("day").agg(high=("high", "max"), low=("low", "min"),
+                                              bars=("offset", "size"), distinct=("offset", "nunique"))
+        ranges = ranges.reindex(day)
+        expected = minutes // tf_min
+        known = (offset >= minutes) & (ranges["bars"] == expected) & (ranges["distinct"] == expected)
+        f[name + "h"] = np.where(known, ranges["high"], np.nan)
+        f[name + "l"] = np.where(known, ranges["low"], np.nan)
     # previous day (from intraday bars)
     dd = pd.DataFrame({"h": h, "l": l, "c": c, "day": day}).groupby("day").agg(h=("h", "max"), l=("l", "min"), c=("c", "last"))
     for col in ("h", "l", "c"):
@@ -141,16 +156,21 @@ def build(df, daily, tf_min=5, index_feat=None, sign=1):
 
     # daily context (yesterday's values only)
     if daily is not None and len(daily) > 60:
+        daily = daily.sort_index()
+        daily_dates = daily.index.tz_convert("Asia/Kolkata").tz_localize(None) if daily.index.tz is not None else daily.index
+        daily = daily.set_axis(daily_dates.normalize())
+        daily = daily[~daily.index.duplicated(keep="last")]
         dc = daily["close"]
         e20, e50 = dc.ewm(span=20, adjust=False).mean(), dc.ewm(span=50, adjust=False).mean()
         dtr = pd.concat([daily["high"] - daily["low"], (daily["high"] - dc.shift()).abs(), (daily["low"] - dc.shift()).abs()], axis=1).max(axis=1)
         datr = dtr.ewm(alpha=1 / 14, adjust=False).mean()
         ctx = pd.DataFrame({"dup": (dc > e20) & (e20 > e50), "ddn": (dc < e20) & (e20 < e50),
                             "datr_pct": (datr / dc * 100).abs(), "d_e20": e20, "d_ret5": sign * dc.pct_change(5) * 100,
-                            "nr7": (daily["high"] - daily["low"]) <= (daily["high"] - daily["low"]).rolling(7).min()}).shift(1)
-        ctx.index = [x.date() for x in ctx.index.tz_convert("Asia/Kolkata")] if ctx.index.tz is not None else [x.date() for x in ctx.index]
-        ctx = ctx[~ctx.index.duplicated(keep="last")]
-        r = ctx.reindex(date)
+                            "nr7": (daily["high"] - daily["low"]) <= (daily["high"] - daily["low"]).rolling(7).min()})
+        cutoff = pd.DatetimeIndex(date) - pd.Timedelta(days=1)
+        # Apply the >60-session warm-up as of each decision. Future daily
+        # candles cannot retroactively enable an earlier trend filter.
+        r = ctx.iloc[60:].reindex(cutoff, method="ffill")
         f["dup"] = r["dup"].fillna(False).values.astype(bool)
         f["ddn"] = r["ddn"].fillna(False).values.astype(bool)
         f["datr_pct"] = r["datr_pct"].values.astype(float)
@@ -191,7 +211,7 @@ def build(df, daily, tf_min=5, index_feat=None, sign=1):
     f["body"], f["rng"] = body, rng
 
     # structure (SMC)
-    f["swh"], f["swl"] = swings(h, l, 2)
+    f["swh"], f["swl"], f["swl_confirmed"] = swings(h, l, return_events=True)
     f["low3"] = pd.Series(l).rolling(3).min().values
     f["high3"] = pd.Series(h).rolling(3).max().values
     f["low6"] = pd.Series(l).rolling(6).min().values
@@ -217,5 +237,10 @@ def build(df, daily, tf_min=5, index_feat=None, sign=1):
 
 def index_context(f):
     """What a stock strategy may know about the index at each bar."""
+    if f is None:
+        # An unavailable stock benchmark has no matching timestamps. Reserve
+        # build(..., index_feat=None) for instruments with no index filter.
+        return {"ts": np.array([], dtype=np.int64), "up": np.array([], dtype=bool),
+                "dn": np.array([], dtype=bool), "chg": np.array([], dtype=float)}
     return {"ts": f["ts"], "up": (f["c"] > f["vwap"]) & (f["ema21"] > f["ema50"]),
             "dn": (f["c"] < f["vwap"]) & (f["ema21"] < f["ema50"]), "chg": f["chg"]}

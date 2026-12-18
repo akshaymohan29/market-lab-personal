@@ -1,0 +1,94 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Strategy picker regression test</title>
+<link rel="stylesheet" href="../web/strategy-picker.css">
+<script src="../web/strategy-picker.js"></script>
+<select id="tstrat" hidden></select>
+<span class="strategy-picker">
+  <button id="trigger" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="choices"></button>
+  <span id="choices" role="menu" class="strategy-menu" hidden></span>
+</span>
+<div id="ranking-status" role="status" hidden></div>
+<pre id="result">Running</pre>
+<script>
+const select = document.querySelector("select");
+const button = document.querySelector("#trigger");
+const menu = document.querySelector("#choices");
+const result = document.querySelector("#result");
+const assert = (ok, message) => { if (!ok) throw new Error(message); };
+try {
+  const picker = createStrategyPicker(select, button, menu);
+  const candidate = "VCP tightening break";
+  const names = ["A", candidate, "B", "C", "D", "E", candidate];
+  const rankedNames = [candidate, "C", "B", "E", "D"];
+  const ranks = rankedNames.map((strategy, i) => ({strategy, avgR: 2.5 - i / 4, trades: 4, exit_mode: "rr3_40"}));
+  picker.render(names, candidate, "B", ranks);
+  button.click();
+  const badges = Array.from(menu.querySelectorAll(".rank-badge"));
+  assert(badges.map(b => b.textContent).join("") === "12345", "Badge order");
+  assert(badges.every((badge, i) => badge.parentElement.dataset.name === rankedNames[i]), "Rank badges match the backtest order");
+  assert(new Set(badges.map(b => getComputedStyle(b).backgroundColor)).size === 5, "Distinct badge colors");
+  assert(menu.children.length === 6 && select.options.length === 6, "One row and option per strategy");
+  assert(document.activeElement.dataset.name === "B", "Open on the selected row");
+  document.activeElement.dispatchEvent(new KeyboardEvent("keydown", {key: "Home", bubbles: true}));
+  assert(document.activeElement.dataset.name === candidate, "Home focuses rank 1");
+  document.activeElement.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true}));
+  assert(menu.hidden && document.activeElement === button, "Escape returns focus");
+  let change;
+  select.onchange = e => { change = e.target.selectedOptions[0]; };
+  button.click();
+  badges[0].click();
+  assert(change?.value === "candidate" && change.dataset.exit === "rr3_40", "Rank 1 VCP selects its exit");
+  picker.render(names, candidate, candidate, ranks);
+  assert(select.value === candidate && button.textContent.includes("unfiltered"), "Keep the leaderboard VCP variant");
+  assert(!menu.querySelector('[aria-checked=true] .rank-badge'), "Only filtered VCP gets a rank");
+  button.click();
+  menu.querySelector(".rank-1").click();
+  assert(change.value === "candidate" && change.dataset.exit === "rr3_40", "Switch back to filtered VCP");
+  picker.render(names, candidate, "candidate", []);
+  assert(select.options.length === 6, "No duplicate VCP in the regular picker");
+  assert(!menu.querySelector(".rank-badge") && !select.selectedOptions[0].dataset.exit, "Clear obsolete ranks");
+  const status = document.querySelector("#ranking-status");
+  renderStockRanking(status, true, {top_strategies: []});
+  assert(!status.hidden && status.textContent.includes("No strategy reached 3 closed trades"), "Explain zero eligible rules");
+  renderStockRanking(status, true, {top_strategies: ranks.slice(0, 2)});
+  assert(status.textContent.includes("2 of 5 shown"), "Explain a partial ranking");
+  renderStockRanking(status, true, {note: "Not enough daily history for a swing read."});
+  assert(status.textContent.includes("Not enough daily history"), "Explain missing history");
+  renderStockRanking(status, false, null);
+  assert(status.hidden, "Hide stock ranking status in index charts");
+  const host = document.createElement("div");
+  document.body.append(host);
+  let chosen;
+  const show = (sym, rows) => renderOpenRanked(host, true, {
+    sym, as_of:"2026-12-17", top_strategies:[], open_strategies:rows
+  }, row => chosen = row);
+  const entry = {strategy:"A", entry_date:"2026-12-14", trades:2, pick:null, exit_mode:"rr3_40"};
+  const today = {...entry, strategy:"B", entry_date:"2026-12-17", opened_today:true};
+  const first = {...entry, strategy:"C", trades:5, avgR:1.2, pick:1};
+  const second = {...first, strategy:"D", avgR:1, pick:2};
+  show("IGIL", [entry, today]);
+  assert(host.querySelector(".open-notice").textContent.includes("1 opened today"), "Report today's entry");
+  assert(host.querySelector(".open-picks button").textContent.startsWith("Recent · B"), "Latest unranked first");
+  show("ABC", [entry, first]);
+  assert(host.querySelectorAll(".recent-entry").length === 1, "Fill one slot with recent entry");
+  show("ABC", [entry, first, second]);
+  assert(host.querySelectorAll(".open-picks button").length === 2 && !host.querySelector(".recent-entry"), "Two picks");
+  host.querySelector(".open-picks button").click();
+  assert(chosen === first, "Click chooses ranked row");
+  show("STLTECH", []);
+  assert(host.firstChild.disabled && !host.querySelector(".open-notice"), "Clear on symbol change");
+  renderOpenRanked(host, true, {sym:"MAHACOAL", note:"Not enough daily history"}, () => {});
+  assert(host.textContent.includes("insufficient history"), "Distinguish insufficient data");
+  const details = renderOpenSwingTrade({as_of:"2026-12-17"}, {entry_date:"2026-12-01", p_in:1959.50,
+    p_out:2175, stop:1859.52, target:2259.44, pct:10.66, side:1});
+  for (const number of ["+11.00%", "-5.10%", "+15.31%", "+10.66%"]) assert(details.includes(number), number);
+  const historical = renderOpenSwingTrade({as_of:"2026-12-17"}, {status:"CLOSED", signal_date:"2026-11-26", entry_date:"2026-11-27",
+    t_in:1795737600, t_out:1796947200, p_in:3870, p_out:4053, stop:3412.29, target:5243.12, pct:4.39, R:0.4, days:15, reason:"time", side:1});
+  for (const label of ["Closed", "Net return after costs", "Exit date", "Exit reason", "Exit price", "Fixed target · potential"]) assert(historical.includes(label), label);
+  result.textContent = "PASS strategy picker";
+} catch (error) {
+  result.textContent = "FAIL " + error.message;
+  throw error;
+}
+</script>

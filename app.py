@@ -5,6 +5,7 @@ Run ./run.sh, then open http://localhost:8810.
 Two data engines run side by side: sm/ (the Smart Money tape) and sx/ (the Sector Map)."""
 import json
 import os
+import sqlite3
 import threading
 import time
 import urllib.parse
@@ -17,14 +18,20 @@ import pandas as pd
 
 from sm import feed as F
 from sm import replay as RP
+from sm import data_control as DC
+from sm import live_prices as LP
+from sm import institutional_flows
+from sm.upstox_live import INDEX_KEYS, MAX_DASHBOARD_STOCKS, MONITOR
 from sx import live as L
 from sx import market as M
 from sx import news as N
 from sx import smc
 from sx import universe as U
+from lab import bars as B
 from lab import live as LV
 from lab import swing_live as SW
 from lab import research as RS
+from lab import portfolio_alerts, portfolio_bookmarks, portfolio_import, portfolio_review
 from lab.strategies import STRATEGIES
 from lab import angel as AN
 
@@ -39,6 +46,22 @@ def cached(key, secs, fn):
     v = fn()
     _C[key] = (time.time(), v)
     return v
+
+
+def live_symbols():
+    syms = {p.stem for p in (M.DATA / "bars" / "1d").glob("*.pkl")} | set(U.U["list"]) | set(F.STATE["meta"])
+    return sorted(s for s in syms if s not in B.INDICES and not s.startswith("NIFTY"))
+
+
+def upstox_dashboard_symbols():
+    if AN.mode() != "upstox":
+        return ()
+    settings = DC.settings()
+    stocks = settings["watched"] if settings["mode"] == "watched" else cached("live_symbols", 30, live_symbols)
+    return (*INDEX_KEYS, *(s for s in stocks[:MAX_DASHBOARD_STOCKS] if s not in B.INDICES))
+
+
+MONITOR.dashboard_symbols = upstox_dashboard_symbols
 
 
 def r2(x):
@@ -164,7 +187,7 @@ def rel_chart(a, b, items):
     """Two series rebased to 100 over the same days, with headline pins."""
     if a is None or b is None:
         return None
-    df = pd.concat([a, b], axis=1).ffill().dropna().iloc[-55:]
+    df = pd.concat([a, b], axis=1, sort=True).ffill().dropna().iloc[-55:]
     if len(df) < 5:
         return None
     df = df / df.iloc[0] * 100
@@ -338,30 +361,34 @@ def stock_view(sym):
             "chart": rel_chart(h["close"] if h is not None else None, nifty_hist(), news)}
 
 
-def search(q):
+def search(q, *, stocks_only=False):
     q = q.strip().upper()
-    out = [{"type": "sector", "name": s["name"]} for s in U.SECTORS if q in s["name"].upper()]
-    for s, c in U.U["cls"].items():
-        if q in s or q in (c.get("name") or "").upper():
-            out.append({"type": "stock", "sym": s, "name": c.get("name"), "pct": L.price(s).get("pct")})
-        if len(out) > 14:
-            break
-    return out
+    if not q:
+        return []
+    sectors = [] if stocks_only else [
+        {"type": "sector", "name": s["name"]} for s in U.SECTORS if q in s["name"].upper()
+    ]
+    listed, classified = U.U["list"], U.U["cls"]
+    # Watched symbols can have downloaded history before they enter NSE's
+    # classified universe (for example, a newly listed stock).
+    symbols = listed.keys() | classified.keys() | set(DC.settings()["watched"])
+    matches = []
+    for symbol in symbols:
+        if symbol in B.INDICES:
+            continue
+        name = (classified.get(symbol) or {}).get("name") or (listed.get(symbol) or {}).get("name")
+        company = (name or "").upper()
+        if q in symbol or q in company:
+            rank = (symbol != q, not symbol.startswith(q), not company.startswith(q))
+            matches.append((rank, symbol, name))
+    matches.sort()
+    stocks = [{"type": "stock", "sym": symbol, "name": name, "pct": L.price(symbol).get("pct")}
+              for _, symbol, name in matches[:max(0, 15 - len(sectors))]]
+    return sectors + stocks
 
 
 def chart(sym, tf):
-    rng = {"1m": "5d", "5m": "1mo", "15m": "60d", "60m": "2y", "1d": "5y"}[tf]
-    y = sym if sym.startswith("^") else sym + ".NS"
-    d = M.get_json(f"https://query1.finance.yahoo.com/v8/finance/chart/{urllib.parse.quote(y)}?interval={tf}&range={rng}")["chart"]["result"][0]
-    o = d["indicators"]["quote"][0]
-    df = pd.DataFrame({k: o[k] for k in ("open", "high", "low", "close", "volume")},
-                      index=pd.to_datetime(d["timestamp"], unit="s", utc=True)).dropna(subset=["open", "high", "low", "close"])
-    df["volume"] = df["volume"].fillna(0)
-    rd = smc.read(df, 2 if tf in ("1m", "5m") else 3) if len(df) >= 30 else None
-    m = d["meta"]
-    return {"sym": sym, "tf": tf, "ltp": m.get("regularMarketPrice"), "prev": m.get("chartPreviousClose"), "time": m.get("regularMarketTime"),
-            "candles": [{"time": int(t.timestamp()), "open": r.open, "high": r.high, "low": r.low, "close": r.close, "volume": r.volume} for t, r in df.iterrows()],
-            "read": rd}
+    return F.chart(sym, tf)
 
 
 def tick(syms):
@@ -381,12 +408,21 @@ class Handler(SimpleHTTPRequestHandler):
 
     def send_json(self, obj, code=200):
         body = json.dumps(obj, default=str).encode()
-        self.send_response(code)
-        self.send_header("Content-Type", "application/json")
-        self.send_header("Cache-Control", "no-store")
-        self.send_header("Content-Length", str(len(body)))
-        self.end_headers()
-        self.wfile.write(body)
+        try:
+            self.send_response(code)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+        except (BrokenPipeError, ConnectionResetError):
+            # The browser cancelled the request before receiving the response.
+            self.close_connection = True
+
+    def local_request(self):
+        host = self.headers.get("Host", "")
+        origin = self.headers.get("Origin")
+        return host.split(":")[0] in ("127.0.0.1", "localhost") and (not origin or origin == "http://" + host)
 
     def stream(self):
         self.send_response(200)
@@ -395,9 +431,17 @@ class Handler(SimpleHTTPRequestHandler):
         self.send_header("Connection", "keep-alive")
         self.end_headers()
         seq, quiet = -1, 0
+        previous = None
         try:
             while True:
-                snap = AN.snapshot(seq)
+                choice = LP.source()
+                if choice != previous:
+                    self.wfile.write(b"event: reset\ndata: {}\n\n")
+                    self.wfile.flush()
+                    seq = -1
+                    previous = choice
+                mode, ready = choice
+                snap = LP.snapshot(mode, seq) if ready else {}
                 if snap:
                     seq = max(v.get("seq", 0) for v in snap.values())
                     msg = {k: [v.get("ltp"), v.get("open"), v.get("high"), v.get("low"), v.get("prev"), v.get("vol"), v.get("t")] for k, v in snap.items()}
@@ -405,8 +449,6 @@ class Handler(SimpleHTTPRequestHandler):
                     self.wfile.flush()
                     quiet = 0
                 else:
-                    if seq >= 0 and not AN.HUB:              # the feed was switched off: start again from scratch
-                        seq = -1
                     quiet += 1
                     if quiet % 40 == 0:                       # a heartbeat every ~10 s keeps the connection open
                         self.wfile.write(b": ping\n\n")
@@ -415,41 +457,49 @@ class Handler(SimpleHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError, OSError):
             return
 
-    def _local(self):
-        """Settings may be changed only by a page served from this computer (stops other websites from
-        posting to it through your browser)."""
-        host = (self.headers.get("Host") or "").split(":")[0]
-        origin = self.headers.get("Origin")
-        ok_host = host in ("localhost", "127.0.0.1")
-        ok_origin = origin is None or urlparse(origin).hostname in ("localhost", "127.0.0.1")
-        return ok_host and ok_origin and self.headers.get("X-Requested-With") == "marketlab"
-
-    def do_POST(self):
-        u = urlparse(self.path)
-        if not self._local():
+    def post_live_prices(self, path):
+        if not self.local_request() or self.headers.get("X-Requested-With") != "marketlab":
             return self.send_json({"error": "forbidden"}, 403)
         try:
-            n = min(int(self.headers.get("Content-Length") or 0), 10000)
+            n = int(self.headers.get("Content-Length") or 0)
+            if not 0 <= n <= 10000:
+                raise ValueError("Request body is too large or invalid.")
             body = json.loads(self.rfile.read(n) or b"{}") if n else {}
-            if u.path == "/api/rt/keys":
+            if not isinstance(body, dict):
+                raise ValueError("Send a JSON object.")
+            if path == "/api/rt/keys":
                 AN.save_keys(body)
-                return self.send_json({"ok": True, **AN.public_status()})
-            if u.path == "/api/rt/mode":
-                AN.set_mode(body.get("mode"))
-                return self.send_json({"ok": True, **AN.public_status()})
-            if u.path == "/api/rt/forget":
+            elif path == "/api/rt/mode":
+                mode = body.get("mode")
+                if mode == "upstox":
+                    MONITOR.prepare_dashboard()
+                AN.set_mode(mode)
+            else:
                 AN.forget_keys()
-                return self.send_json({"ok": True, **AN.public_status()})
+            return self.send_json({"ok": True, **LP.public_status()})
         except ValueError as e:
             return self.send_json({"ok": False, "error": str(e)}, 400)
         except Exception as e:
             return self.send_json({"ok": False, "error": f"Something went wrong: {str(e)[:120]}"}, 500)
-        return self.send_json({"error": "not found"}, 404)
 
     def do_GET(self):
         u = urlparse(self.path)
         q = {k: v[0] for k, v in parse_qs(u.query).items()}
         try:
+            if u.path in ("/api/portfolio/bookmarks", "/api/portfolio/alerts"):
+                if not self.local_request():
+                    return self.send_json({"error": "Open your portfolio from the local dashboard."}, 403)
+                if u.path.endswith("/bookmarks"):
+                    return self.send_json(portfolio_bookmarks.saved_bookmarks())
+                return self.send_json(portfolio_alerts.review_bookmark(
+                    q.get("name"), q.get("near", portfolio_alerts.DEFAULT_NEAR)))
+            if u.path == "/api/upstox/status":
+                sym = DC.validate_symbol(q["sym"]) if "sym" in q else None
+                return self.send_json(MONITOR.status(sym, q.get("version")))
+            if u.path == "/api/data/updates":
+                return self.send_json(DC.updates_snapshot())
+            if u.path == "/api/data/status":
+                return self.send_json(DC.snapshot(q.get("sym")))
             # Smart Money
             if u.path == "/api/sm/live":
                 return self.send_json(F.snapshot(paths=q.get("paths", "1") == "1"))
@@ -462,9 +512,9 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.send_json({"dates": RP.dates()})
             if u.path == "/api/sm/replay":
                 return self.send_json(RP.frame(q.get("date", ""), int(q.get("m", "375"))))
-            # Live prices: the chosen source and the real-time stream (Angel One mode)
+            # Dashboard market data and its selected source.
             if u.path == "/api/rt/status":
-                return self.send_json(AN.public_status())
+                return self.send_json(LP.public_status())
             if u.path == "/api/rt/stream":
                 return self.stream()
             # Research note under the stock chart
@@ -472,20 +522,30 @@ class Handler(SimpleHTTPRequestHandler):
                 sym = q.get("sym", "").upper()
                 if not sym or sym in AN.INDEX_TOKENS:
                     return self.send_json({"error": "indices have no company report"})
+                if not B.valid_symbol(sym):
+                    return self.send_json({"error": "invalid stock symbol"}, 400)
                 return self.send_json(RS.report(sym, fresh=q.get("fresh") == "1"))
             # Strategy Lab
             if u.path == "/api/lab/trades":
                 sym = q.get("sym", "NIFTY").upper()
+                if not B.valid_symbol(sym):
+                    return self.send_json({"error": "invalid stock symbol"}, 400)
                 if sym not in LV.B.INDICES:          # stocks: swing system only
-                    return self.send_json(SW.trades_for(sym, q.get("strat") or None, q.get("exit") or None))
+                    return self.send_json(SW.trades_for(sym, q.get("strat") or None, q.get("exit") or None,
+                                                        capital=q.get("capital"), year=q.get("year"),
+                                                        mode=q.get("mode", "compound")))
                 if q.get("tf") == "1d":
                     return self.send_json({"trades": [], "note": "Index: the intraday system runs on the 5m chart."})
             if u.path == "/api/lab/swing":
+                if q.get("catalog") == "1":
+                    return self.send_json({"list": list(SW.S.STRATS), "exits": SW.EXIT_NAMES})
                 return self.send_json(SW.summary())
             if u.path == "/api/lab/trades":
                 return self.send_json(LV.chart_trades(q.get("sym", "NIFTY").upper(), q.get("tf", "5m"), q.get("strat") or None,
                                                       q.get("trend") or None, q.get("exit") or None))
             if u.path == "/api/lab/summary":
+                if q.get("catalog") == "1":
+                    return self.send_json({"list": list(STRATEGIES)})
                 p = M.DATA / "lab_summary.json"
                 return self.send_json({**json.loads(p.read_text()), "list": list(STRATEGIES)} if p.exists() else {"error": "run python -m lab.report"})
             if u.path == "/api/lab/journal":
@@ -501,43 +561,110 @@ class Handler(SimpleHTTPRequestHandler):
             if u.path == "/api/stock":
                 return self.send_json(stock_view(q.get("sym", "RELIANCE")))
             if u.path == "/api/search":
-                return self.send_json(search(q.get("q", "")))
+                return self.send_json(search(q.get("q", ""), stocks_only=q.get("type") == "stock"))
             if u.path == "/api/chart":
                 return self.send_json(chart(q.get("sym", "RELIANCE").upper(), q.get("tf", "5m")))
             if u.path == "/api/tick":
                 return self.send_json(tick([s for s in q.get("syms", "").split(",") if s][:150]))
+        except ValueError as e:
+            return self.send_json({"error": str(e)}, 400)
         except Exception as e:
             import traceback
             traceback.print_exc()
             return self.send_json({"error": str(e)}, 500)
         return super().do_GET()
 
+    def do_POST(self):
+        live_path = urlparse(self.path).path
+        if live_path in ("/api/rt/keys", "/api/rt/mode", "/api/rt/forget"):
+            return self.post_live_prices(live_path)
+        if self.path not in ("/api/data/settings", "/api/data/refresh",
+                             "/api/upstox/settings", "/api/upstox/lease", "/api/upstox/pin",
+                             "/api/sm/institutional-flows",
+                             "/api/portfolio/ocr", "/api/portfolio/analyse", "/api/portfolio/bookmarks"):
+            return self.send_json({"error": "Unknown action"}, 404)
+        # Local controls accept requests from this app, including its standalone panel.
+        if not self.local_request():
+            return self.send_json({"error": "Open these controls from the local dashboard."}, 403)
+        try:
+            size = int(self.headers.get("Content-Length", "0"))
+            content_type = self.headers.get_content_type()
+            if self.path == "/api/portfolio/ocr":
+                if content_type not in ("image/png", "image/jpeg"):
+                    return self.send_json({"error": "Choose a PNG or JPEG screenshot."}, 415)
+                if not 0 < size <= portfolio_import.MAX_IMAGE:
+                    raise ValueError("Upload a screenshot under 12 MB.")
+                return self.send_json(portfolio_import.read_image(self.rfile.read(size)))
+            if content_type != "application/json":
+                return self.send_json({"error": "Send JSON data."}, 415)
+            limit = 131072 if self.path in ("/api/portfolio/analyse", "/api/portfolio/bookmarks") else 16384
+            if not 0 < size <= limit:
+                raise ValueError("Request body is missing or too large.")
+            body = json.loads(self.rfile.read(size))
+            if not isinstance(body, dict):
+                raise ValueError("Send a JSON object.")
+            if self.path == "/api/sm/institutional-flows":
+                return self.send_json(institutional_flows.report())
+            if self.path == "/api/portfolio/analyse":
+                return self.send_json(portfolio_review.analyse(body))
+            if self.path == "/api/portfolio/bookmarks":
+                return self.send_json(portfolio_bookmarks.update(body))
+            if self.path == "/api/upstox/settings":
+                return self.send_json(MONITOR.save(body))
+            if self.path == "/api/upstox/lease":
+                return self.send_json(MONITOR.lease(body))
+            if self.path == "/api/upstox/pin":
+                return self.send_json(MONITOR.pin(body))
+            if self.path == "/api/data/settings":
+                return self.send_json(DC.save_settings(body))
+            return self.send_json(DC.start_refresh(body), 202)
+        except (ValueError, TypeError) as exc:
+            return self.send_json({"error": str(exc)}, 400)
+        except RuntimeError as exc:
+            return self.send_json({"error": str(exc)}, 409)
+        except sqlite3.Error:
+            return self.send_json({"error": "The local data cache is unavailable."}, 500)
+        except OSError as exc:
+            return self.send_json({"error": str(exc)}, 500)
+
 
 def boot():
     log = lambda m: print(m, flush=True)
-    U.U["list"] = U.nifty500()
+    DC.begin("startup", "Application startup", 2)
     if U.CLS.exists():
         U.U["cls"] = json.loads(U.CLS.read_text())
+    history = sorted(U.HIST.glob("*.pkl"))
+    if history:
+        U.U["hist"] = pd.read_pickle(history[-1])
+    DC.advance("startup", "Local caches loaded")
+    U.U["list"] = U.nifty500()
+    DC.advance("startup", "Stock universe loaded", error="No stock universe is available yet" if not U.U["list"] else None)
+    DC.finish("startup")
     threading.Thread(target=L.run, kwargs={"log": log}, daemon=True).start()
     threading.Thread(target=F.run, kwargs={"log": log}, daemon=True).start()
     threading.Thread(target=LV.run, kwargs={"log": log}, daemon=True).start()
     threading.Thread(target=SW.run, kwargs={"log": log}, daemon=True).start()
 
-    def live_symbols():
-        syms = {p.stem for p in (M.DATA / "bars" / "1d").glob("*.pkl")} | set(U.U.get("list") or {}) | set(F.STATE.get("meta") or {})
-        return sorted(s for s in syms if s not in AN.INDEX_TOKENS and s != "INDIAVIX" and not s.startswith("NIFTY"))[:990]
-    threading.Thread(target=AN.run, args=(live_symbols,), kwargs={"log": log}, daemon=True).start()
-    log("live prices: " + ("your Angel One account (real-time)" if AN.enabled() else "free public data (change it with the Live prices button)"))
+    threading.Thread(target=AN.run, args=(lambda: live_symbols()[:990],), kwargs={"log": log}, daemon=True).start()
+    log("Live prices source: " + AN.mode())
 
 
     def slow():
+        last = None
         while True:
+            key = (int(time.time() // 3600), DC.revision())
             try:
-                U.build_classification(log)
-                U.build_history(log)
+                if key != last:
+                    U.build_classification(log)
+                    U.build_history(log)
+                    last = key
             except Exception as e:
+                with DC.LOCK:
+                    pending = [key for key in ("classification", "history") if DC._jobs[key]["state"] == "running"]
+                for key in pending:
+                    DC.finish(key, error=e)
                 log(f"universe: {e}")
-            time.sleep(3600)
+            time.sleep(5)
     threading.Thread(target=slow, daemon=True).start()
 
     def warm():
@@ -552,7 +679,14 @@ def boot():
 
 
 if __name__ == "__main__":
-    boot()
+    def start():
+        try:
+            boot()
+        except Exception as exc:
+            DC.finish("startup", error=exc)
+            print(f"startup: {exc}", flush=True)
+    threading.Thread(target=MONITOR.run, daemon=True).start()
+    threading.Thread(target=start, daemon=True).start()
     print(f"Market LAB: http://localhost:{PORT}", flush=True)
     class Server(ThreadingHTTPServer):
         daemon_threads = True

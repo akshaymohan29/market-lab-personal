@@ -310,7 +310,12 @@ def build(sym):
 
 
 def report(sym, fresh=False):
-    p = DIR / f"{sym}.json"
+    if not B.valid_symbol(sym):
+        raise ValueError("Invalid stock symbol.")
+    root = DIR.resolve()
+    p = (root / f"{sym.upper()}.json").resolve()
+    if not p.is_relative_to(root):
+        raise ValueError("Research cache path is outside the configured data directory.")
     if not fresh and p.exists() and time.time() - p.stat().st_mtime < 12 * 3600:
         return json.loads(p.read_text())
     r = build(sym)

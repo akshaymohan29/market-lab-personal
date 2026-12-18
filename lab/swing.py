@@ -12,15 +12,20 @@ from .features import ema, rma, shift, supertrend
 # Delivery (CNC) round trip, as a fraction: STT 0.1% on buy and on sell, stamp 0.015% on the buy, NSE txn
 # 0.00297% x2, SEBI 0.0001% x2, brokerage up to Rs 20 an order (~0.02% a side on Rs 1 lakh), DP charge
 # ~Rs 16 on the sell (~0.016%), GST 18% on brokerage+txn+SEBI, slippage 0.05% a side.
+# The model assumes zero brokerage. Keep the flat charge separate for cash replays.
+VARIABLE_COST = round(0.002 + 0.00015 + 2 * (0.0000297 + 0.000001) * 1.18 + 0.001, 10)
+FIXED_COST = round(15.93 * 1.18, 4)
+
+
 def cost_frac(notional=100000.0):
-    brok = 2 * min(20, 0.0003 * notional) / notional * 0   # most brokers: free delivery; kept at 0, DP below
-    stt, stamp, txn, sebi, dp, slip = 0.002, 0.00015, 2 * 0.0000297, 2 * 0.000001, 15.93 / notional, 0.001
-    gst = 0.18 * (brok + txn + sebi + dp)
-    return brok + stt + stamp + txn + sebi + dp + gst + slip
+    return VARIABLE_COST + FIXED_COST / notional
 
 
 COST = cost_frac()
 SKIP = set(B.INDICES)
+# Ignore arithmetic noise at strict percentage-point thresholds. This is
+# several orders of magnitude below a meaningful change in these inputs.
+PERCENT_THRESHOLD_ATOL = 1e-12
 
 
 def features(d, nifty):
@@ -67,7 +72,8 @@ def features(d, nifty):
     f["hammer"] = ((np.minimum(o, c) - l) >= 2 * body) & ((h - np.maximum(o, c)) <= 0.3 * np.maximum(rng, 1e-9))
     # market regime and relative strength vs Nifty (aligned by date, yesterday's or today's close only)
     nx = nifty.reindex(f["date"])
-    f["mkt_up"] = (nx["c"] > nx["sma200"]).fillna(False).values
+    f["mkt_available"] = (np.isfinite(nx["c"]) & np.isfinite(nx["sma200"])).values
+    f["mkt_up"] = f["mkt_available"] & (nx["c"] > nx["sma200"]).fillna(False).values
     f["mkt_roc63"] = nx["roc63"].values
     f["rs63"] = f["roc63"] - f["mkt_roc63"]
     f["uptrend"] = (c > f["sma200"]) & (f["sma50"] > f["sma200"]) & (f["ema20"] > f["sma50"])
@@ -76,6 +82,8 @@ def features(d, nifty):
 
 def nifty_table():
     d = B.load("NIFTY", "1d")
+    if d is None:
+        return pd.DataFrame(index=pd.Index([], dtype=object), columns=["c", "sma200", "roc63"], dtype=float)
     c = d.close
     t = pd.DataFrame({"c": c.values, "sma200": c.rolling(200).mean().values, "roc63": c.pct_change(63).values * 100},
                      index=[x.date() for x in d.index])
@@ -141,7 +149,7 @@ def s_flag(f):
     pole = (shift(f["c"], 5) / shift(f["c"], 15) - 1) * 100
     fh = shift(pd.Series(f["h"]).rolling(5).max().values)
     fl = shift(pd.Series(f["l"]).rolling(5).min().values)
-    ok = X(pole > 12) & X((fh - fl) < 2.0 * f["atr"]) & X(f["c"] > fh)
+    ok = X(pole > 12 + PERCENT_THRESHOLD_ATOL) & X((fh - fl) < 2.0 * f["atr"]) & X(f["c"] > fh)
     return ok & X(f["c"] > f["sma50"]), fl - 0.3 * f["atr"]
 
 
@@ -188,22 +196,22 @@ def s_pocket(f):
 
 
 def s_gap_go(f):
-    return X(f["gap"] > 3) & X(f["v"] > 2.5 * f["vavg"]) & X(f["c"] > f["o"]) & X(f["c"] > f["sma50"]), f["l"] - 0.3 * f["atr"]
+    return X(f["gap"] > 3 + PERCENT_THRESHOLD_ATOL) & X(f["v"] > 2.5 * f["vavg"]) & X(f["c"] > f["o"]) & X(f["c"] > f["sma50"]), f["l"] - 0.3 * f["atr"]
 
 
 def s_vcp(f):
-    """Tightening near highs: 10-day range under 1.8 ATR within 8% of the 52-week high, then a break."""
+    """A breakout within 8% of the 52-week high after a 10-day range under 3.6 ATR."""
     r10 = shift(pd.Series(f["h"]).rolling(10).max().values) - shift(pd.Series(f["l"]).rolling(10).min().values)
     near = X(f["c"] >= 0.92 * f["hh252"])
     hh10 = shift(pd.Series(f["h"]).rolling(10).max().values)
-    return X(r10 < 1.8 * f["atr"] * 2) & near & X(f["c"] > hh10) & f["uptrend"] & X(f["v"] > 1.3 * f["vavg"]), \
+    return X(r10 < 3.6 * f["atr"]) & near & X(f["c"] > hh10) & f["uptrend"] & X(f["v"] > 1.3 * f["vavg"]), \
         shift(pd.Series(f["l"]).rolling(10).min().values) - 0.3 * f["atr"]
 
 
 def s_rs_leader(f):
     """Strong relative strength vs Nifty, bought on a close back above the 10 EMA after a dip."""
     dip = X(f["c"] > f["ema10"]) & X(shift(f["c"]) <= shift(f["ema10"]))
-    return dip & X(f["rs63"] > 15) & f["uptrend"], f["ll10"] - 0.3 * f["atr"]
+    return dip & X(f["rs63"] > 15 + PERCENT_THRESHOLD_ATOL) & f["uptrend"], f["ll10"] - 0.3 * f["atr"]
 
 
 STRATS = {
@@ -217,74 +225,115 @@ STRATS = {
     "VCP tightening break": (s_vcp, "trend"), "RS leader dip-buy": (s_rs_leader, "trend"),
 }
 EXITS = ["trail3", "ema20", "rr2_20", "rr3_40", "time5", "time10", "mr5"]
+PORTFOLIO_RULE = ("VCP tightening break", "rr3_40")
 
 
-def follow(f, ie, stop, mode):
-    """Long from day ie's open. Returns (exit day, exit price, days)."""
-    o, h, l, c, atr = f["o"], f["h"], f["l"], f["c"], f["atr"]
-    e = o[ie]
+def entry_candidates(f, strat, start=260, *, market_only=False):
+    """Signal-bar index and stop for setups eligible before the next open."""
+    sig, stop = STRATS[strat][0](f)
+    eligible = np.asarray(sig, bool) & np.isfinite(stop)
+    bad = np.abs(f["chg"]) > 35 + PERCENT_THRESHOLD_ATOL
+    for lag in range(min(6, len(bad))):
+        eligible[lag:] &= ~bad[:len(bad) - lag]
+    eligible[:start] = False
+    if market_only:
+        eligible &= f["mkt_up"]
+    return list(zip(np.flatnonzero(eligible), stop[eligible]))
+
+
+def entry_risk(entry, stop):
+    if np.isfinite(entry) and entry > 0 and 0 < entry - stop <= 0.25 * entry:
+        return entry - stop
+    return None
+
+
+EXIT_SESSION_LIMITS = {"rr2_20": 20, "rr3_40": 40, "time5": 5, "time10": 10, "mr5": 10, "trail3": 120, "ema20": 120}
+
+
+def follow(f, ie, stop, mode, *, details=False, entry_price=None):
+    """Return (day, price), optionally appending the exit reason or 'open' for a final mark."""
+    o, h, l, c = f["o"], f["h"], f["l"], f["c"]
+    e = o[ie] if entry_price is None else entry_price
     r = e - stop
     n = f["n"]
     tgt = {"rr2_20": e + 2 * r, "rr3_40": e + 3 * r}.get(mode)
-    maxd = {"rr2_20": 20, "rr3_40": 40, "time5": 5, "time10": 10, "mr5": 10, "trail3": 120, "ema20": 120}[mode]
+    maxd = EXIT_SESSION_LIMITS[mode]
     st, peak = stop, e
     for j in range(ie, min(n, ie + maxd)):
         if j > ie and o[j] <= st:
-            return j, o[j]                      # gapped through the stop
+            px, reason = o[j], "gap_stop"
+            break
+        if tgt is not None and o[j] >= tgt:
+            px, reason = o[j], "target"
+            break
+        # If both barriers trade after the open, assume the stop was hit first.
         if l[j] <= st:
-            return j, st
+            px, reason = st, "stop"
+            break
         if tgt is not None and h[j] >= tgt:
-            return j, max(tgt, o[j]) if j > ie else tgt
+            px, reason = tgt, "target"
+            break
         if mode == "mr5" and c[j] > f["sma5"][j]:
-            return j, c[j]
+            px, reason = c[j], "mr5"
+            break
         if mode == "ema20" and c[j] < f["ema20"][j] and j > ie:
-            return j, c[j]
+            px, reason = c[j], "ema20"
+            break
         if mode == "trail3":
             peak = max(peak, c[j])
             if peak >= e + r:
                 st = max(st, e)
-            st = max(st, peak - 3 * atr[j])
-    j = min(n - 1, ie + maxd - 1)
-    return j, c[j]
+            st = max(st, peak - 3 * f["atr"][j])
+    else:
+        j = min(n - 1, ie + maxd - 1)
+        px = c[j]
+        reason = "time" if j - ie + 1 == maxd else "open"
+    return (j, px, reason) if details else (j, px)
 
 
 def run_symbol(sym, nifty, start=260):
     d = B.load(sym, "1d")
-    if d is None or len(d) < 400:
+    if d is None:
         return []
     d = d[d.volume > 0]
     d = d[~d.index.duplicated(keep="last")]
+    if len(d) < start + 2:  # warm-up, signal close and next open
+        return []
     f = features(d, nifty)
-    bad = np.abs(np.nan_to_num(f["chg"])) > 35          # splits / bad prints
     rows = []
-    for name, (fn, kind) in STRATS.items():
-        sig, stop = fn(f)
-        sig = np.asarray(sig, bool)
-        sig[:start] = False
-        for mode in EXITS:
-            if kind == "trend" and mode == "mr5":
-                continue
+    for name, (_, kind) in STRATS.items():
+        candidates = entry_candidates(f, name, start)
+        runs = [(mode, False) for mode in EXITS if kind != "trend" or mode != "mr5"]
+        if name == PORTFOLIO_RULE[0]:
+            runs.append((PORTFOLIO_RULE[1], True))
+        for mode, portfolio in runs:
             busy = -1
-            for i in np.nonzero(sig)[0]:
+            for i, stop in candidates:
                 ie = i + 1
-                if ie >= f["n"] - 1 or ie <= busy or not np.isfinite(stop[i]):
+                if ie >= f["n"] or ie <= busy or (portfolio and not f["mkt_up"][i]):
                     continue
                 e = f["o"][ie]
-                r = e - stop[i]
-                if r <= 0 or r / e > 0.25 or bad[max(0, i - 5):ie + 1].any():
+                r = entry_risk(e, stop)
+                if r is None:
                     continue
-                j, px = follow(f, ie, stop[i], mode)
-                if bad[ie:j + 1].any():
-                    continue
-                busy = j
+                j, px, reason = follow(f, ie, stop, mode, details=True)
+                # A missed allocation leaves later signals eligible for the portfolio.
+                if not portfolio:
+                    busy = j
                 g = (px - e) / e
                 rows.append((sym, name, mode, f["date"][ie], f["date"][j], j - ie + 1, g * 100, (g - COST) * 100, (g - COST) * e / r,
                              r / e * 100, bool(f["mkt_up"][i]), float(f["rs63"][i]) if np.isfinite(f["rs63"][i]) else np.nan,
-                             float(f["roc126"][i]) if np.isfinite(f["roc126"][i]) else np.nan, float(f["c"][i] * f["vavg"][i] / 1e7) if np.isfinite(f["vavg"][i]) else np.nan))
+                             float(f["roc126"][i]) if np.isfinite(f["roc126"][i]) else np.nan, float(f["c"][i] * f["vavg"][i] / 1e7) if np.isfinite(f["vavg"][i]) else np.nan, reason, portfolio))
     return rows
 
 
-COLS = ["sym", "strat", "exit", "d_in", "d_out", "days", "gross", "net", "R", "risk", "mkt_up", "rs63", "roc126", "val_cr"]
+COLS = ["sym", "strat", "exit", "d_in", "d_out", "days", "gross", "net", "R", "risk", "mkt_up", "rs63", "roc126", "val_cr", "reason", "portfolio"]
+
+
+def realized(trades):
+    return trades[trades.reason.ne("open")] if "reason" in trades else trades
+
+
 _N = {}
 
 

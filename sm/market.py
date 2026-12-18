@@ -8,6 +8,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import pandas as pd
+from . import data_control as DC
 
 IST = ZoneInfo("Asia/Kolkata")
 UA = {"User-Agent": "Mozilla/5.0"}
@@ -18,8 +19,9 @@ HOLI = DATA / "holidays.json"
 
 def get(url, timeout=20):
     req = urllib.request.Request(url, headers=UA)
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        return r.read()
+    with DC.request(url):
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return r.read()
 
 
 def get_json(url, timeout=20):
@@ -49,6 +51,14 @@ def now_ist():
 
 def is_trading_day(d, hol=None):
     return d.weekday() < 5 and d.isoformat() not in (hol if hol is not None else holidays())
+
+
+def previous_trading_day(d=None):
+    d = d or now_ist().date()
+    hol = holidays()
+    while not is_trading_day(d, hol):
+        d = d - pd.Timedelta(days=1).to_pytimedelta()
+    return d
 
 
 def market_status(t=None):

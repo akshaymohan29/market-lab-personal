@@ -1,0 +1,22 @@
+✔ cash figures keep two decimals, signed crore labels and proportional net bars (38.093375ms)
+✔ a high sale, a flat net and a missing report remain distinct across refreshes (0.570708ms)
+✔ win rate threshold is strict, separate from sample size and average net R (1.280958ms)
+✔ first scan is quiet, identical scans, reloading and sorting do not repeat alerts (0.300625ms)
+✔ new setup, newly weak history and confirmed signal are distinct changes (0.140375ms)
+✔ the next session only repeats a continuous condition if it clears and returns (0.375417ms)
+✔ only current-session stops or gap stops qualify and stale scans cannot clear state (0.111084ms)
+✔ watch scopes, switches and strategy-specific alerts are independent (0.116125ms)
+✔ switching strategy clears previous lines and aligns each study to the displayed IST candle (1.461167ms)
+✔ future and expired trade labels stay outside the visible chart (0.12075ms)
+✔ forming levels require the actual setup session in view (0.102042ms)
+✔ a quick close and reopen releases the old lease before acquiring the new one (23.072167ms)
+✔ the live chart refits after the feed rolls into another session (1.596167ms)
+✔ earlier candles arriving after the first live tick become visible once (1.14675ms)
+ℹ tests 14
+ℹ suites 0
+ℹ pass 14
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 130.520041

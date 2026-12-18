@@ -9,7 +9,8 @@ from .market import IST
 
 
 def _day(idx):
-    return pd.Index(idx.tz_convert(IST).date)
+    local = idx.tz_localize(IST) if idx.tz is None else idx.tz_convert(IST)
+    return pd.Index(local.date)
 
 
 def _hm(t):
@@ -78,25 +79,26 @@ def vwap(df):
     return (tp * v).groupby(day.values).cumsum() / v.groupby(day.values).cumsum().replace(0, np.nan)
 
 
-def read(df, swing=2, daily=None):
+def read(df, swing=2, daily=None, *, min_bars=30):
     """Everything the levels panel shows for one intraday frame."""
-    if len(df) < 30:
+    d = df
+    if len(d) < min_bars:
         return None
-    a = S.analyse(df, swing)
-    d = a["df"]
-    ev = a["events"]
+    ev, trend = S.structure_events(d, S.swings(d, swing))
     day = _day(d.index)
     today = d[np.asarray(day == day[-1])]
     prev = d[np.asarray(day == sorted(set(day))[-2])] if len(set(day)) > 1 else None
     last = float(d["close"].iloc[-1])
-    out = {"price": last, "bias": a["bias"], "atr": a["atr"]}
+    out = {"price": last, "bias": {1: "bullish", -1: "bearish", 0: "neutral"}[trend],
+           "atr": round(float(S.atr(d).iloc[-1]), 2)}
     tev = ev[ev["time"] >= today.index[0]] if len(ev) else ev
     le = ev.iloc[-1] if len(ev) else None
     out["structure"] = {"last": None if le is None else {"type": le["type"], "dir": le["dir"], "level": round(float(le["level"]), 2),
                                                           "time": _hm(le["time"]), "today": bool(le["time"] >= today.index[0])},
                         "breaks_today": int(len(tev))}
-    obs = [x for x in order_blocks(d, ev) if not x["broken"]]
-    fv = [x for x in fvgs(d) if not x["filled"]]
+    blocks, gaps = order_blocks(d, ev), fvgs(d)
+    obs = [x for x in blocks if not x["broken"]]
+    fv = [x for x in gaps if not x["filled"]]
     near = lambda zs: sorted(zs, key=lambda z: abs((z["lo"] + z["hi"]) / 2 - last))[:3]
     fmt = lambda z: {"dir": z["dir"], "lo": round(z["lo"], 2), "hi": round(z["hi"], 2), "time": int(z["time"].timestamp()),
                      "dist_pct": round(((z["hi"] if last > z["hi"] else z["lo"] if last < z["lo"] else last) / last - 1) * 100, 2),
@@ -104,9 +106,9 @@ def read(df, swing=2, daily=None):
     out["order_blocks"] = [fmt(z) for z in near(obs)]
     out["fvgs"] = [fmt(z) for z in near(fv)]
     liq = {}
-    if daily is not None and len(daily) >= 2:
-        ddays = _day(daily.index)
-        pdrow = daily[np.asarray(ddays < day[-1])].iloc[-1]
+    prior_days = daily[np.asarray(_day(daily.index) < day[-1])] if daily is not None and len(daily) else None
+    if prior_days is not None and len(prior_days):
+        pdrow = prior_days.iloc[-1]
         liq["pdh"], liq["pdl"], liq["pdc"] = float(pdrow["high"]), float(pdrow["low"]), float(pdrow["close"])
     elif prev is not None and len(prev):
         liq["pdh"], liq["pdl"], liq["pdc"] = float(prev["high"].max()), float(prev["low"].min()), float(prev["close"].iloc[-1])
@@ -124,7 +126,7 @@ def read(df, swing=2, daily=None):
     out["liquidity"] = {k: (round(v, 2) if isinstance(v, float) else v) for k, v in liq.items()}
     vw = vwap(d)
     if vw is not None:
-        out["vwap"] = round(float(vw.iloc[-1]), 2)
+        out["vwap"] = round(float(vw.iloc[-1]), 2) if pd.notna(vw.iloc[-1]) else None
         up = today[today["close"] >= today["open"]]["volume"].sum()
         tot = today["volume"].sum()
         out["buyers_pct"] = round(float(up / tot * 100)) if tot else None
@@ -140,10 +142,10 @@ def read(df, swing=2, daily=None):
                 evs.append((fill.index[0], "Gap filled"))
     for _, e in tev.iterrows():
         evs.append((e["time"], f"{e['type']} {'up' if e['dir'] == 'bull' else 'down'}"))
-    for z in fvgs(d):
+    for z in gaps:
         if z["time"] >= today.index[0]:
             evs.append((z["time"], f"FVG formed ({'bull' if z['dir'] > 0 else 'bear'})"))
-    for z in order_blocks(d, ev):
+    for z in blocks:
         if z["formed"] >= today.index[0]:
             evs.append((z["formed"], f"Order block formed ({'bull' if z['dir'] > 0 else 'bear'})"))
     for s in swept:

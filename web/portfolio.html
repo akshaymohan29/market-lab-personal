@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Portfolio · Market Lab</title>
+  <link rel="stylesheet" href="/portfolio.css">
+  <link rel="stylesheet" href="/stock-search.css">
+  <script src="/stock-search.js" defer></script>
+  <script src="/portfolio.js" defer></script>
+  <script src="/portfolio-bookmarks.js" defer></script>
+  <script src="/portfolio-alerts.js" defer></script>
+</head>
+<body>
+  <nav>
+    <a href="/">Market Lab</a><span>Portfolio</span>
+    <form class="stock-search" role="search" data-new-tab>
+      <input type="search" role="combobox" aria-label="Search stocks" aria-autocomplete="list" aria-controls="stock-matches" aria-expanded="false" placeholder="Search stocks by name or ticker" autocomplete="off" enterkeyhint="search">
+      <div class="stock-search-popup" hidden>
+        <p class="stock-search-status" role="status"></p>
+        <div id="stock-matches" role="listbox" aria-label="Matching stocks"></div>
+      </div>
+    </form>
+    <a class="back" href="/">Back to dashboard</a>
+  </nav>
+  <main>
+    <header class="heading">
+      <h1>Portfolio analyser</h1>
+      <p>Import a holdings snapshot, check your exposure and review the swing plans you recorded.</p>
+    </header>
+
+    <section id="portfolio-alerts" class="card" aria-labelledby="portfolio-alert-title">
+      <header class="section-title">
+        <div>
+          <h2 id="portfolio-alert-title">Portfolio Review Alerts</h2>
+          <p>Check saved swing plans against completed daily candles in Market Lab’s local cache.</p>
+        </div>
+        <form id="portfolio-alert-form" class="portfolio-alert-controls">
+          <label for="portfolio-alert-distance">Within % of stop<input id="portfolio-alert-distance" type="number" min="0.01" max="20" step="0.01" value="2" required></label>
+          <button id="portfolio-alert-check" type="submit" disabled>Check now</button>
+        </form>
+      </header>
+      <p id="portfolio-alert-status" class="notice" role="status">Choose a saved portfolio above to check its plans.</p>
+      <p id="portfolio-alert-new" class="notice portfolio-alert-new" role="status" hidden></p>
+      <div id="portfolio-alert-report" hidden>
+        <p id="portfolio-alert-coverage" class="notice"></p>
+        <div id="portfolio-alert-counts" class="metrics" aria-label="Alert counts"></div>
+        <p id="portfolio-alert-empty" hidden>No alerts for this bookmark.</p>
+        <div id="portfolio-alert-table" class="table-scroll" hidden>
+          <table class="portfolio-alert-table">
+            <thead><tr><th scope="col">Holding</th><th scope="col">Alert</th><th scope="col">What the check found</th></tr></thead>
+            <tbody id="portfolio-alert-rows"></tbody>
+          </table>
+        </div>
+        <p id="portfolio-alert-exposure" class="notice"></p>
+      </div>
+    </section>
+
+    <section class="card importer" aria-labelledby="import-title">
+      <div>
+        <h2 id="import-title">Import holdings</h2>
+        <p>Choose one or more screenshots of your holdings table. Crop out account details first. Images are read on this Mac and discarded by the server after recognition.</p>
+        <div class="actions">
+          <label class="button primary">Add screenshots<input id="screens" type="file" accept="image/png,image/jpeg" multiple></label>
+          <label class="button">Import CSV<input id="csv" type="file" accept=".csv,text/csv"></label>
+          <button id="manual" type="button">Add a holding</button>
+        </div>
+        <details><summary>CSV format</summary><code>name,symbol,quantity,average,price,kind</code>
+          <p>Use a name or an NSE ticker, quantity and average cost. Price and kind are optional. Kind can be equity, fund or other.</p></details>
+      </div>
+      <div class="snapshot">
+        <label>Snapshot date <small>Optional</small><input id="captured" type="date"></label>
+        <label>Expected holdings <small>Optional</small><input id="expected" type="number" min="1" max="100" step="1" placeholder="e.g. 24"></label>
+        <label>Broker total value (₹) <small>Optional</small><input id="broker-total" inputmode="decimal" placeholder="From the same snapshot"></label>
+      </div>
+      <p id="import-note" class="notice" role="status"></p>
+    </section>
+
+    <form id="review-form" class="card" hidden>
+      <header class="section-title"><div><h2>Check the import</h2><p id="review-count"></p></div>
+        <button id="clear" type="button">Clear all</button></header>
+      <p>Check the company, share count, prices and any suggested ticker against the original. Leave uncertain tickers blank. Set type to NSE equity only for shares you have confirmed.</p>
+      <div class="table-scroll">
+        <table class="edit"><thead><tr><th>Holding</th><th>NSE ticker</th><th>Type</th><th>Shares</th><th>Avg buy (₹)</th><th>Snapshot price (₹)</th><th>Entry plan</th><th></th></tr></thead>
+        <tbody id="holdings"></tbody></table>
+      </div>
+      <fieldset>
+        <legend>Value positions using</legend>
+        <label><input type="radio" name="source" value="snapshot" checked> Screenshot / entered price</label>
+        <label><input type="radio" name="source" value="daily"> Latest completed close in local cache</label>
+      </fieldset>
+      <div class="review-action">
+        <label><input id="verified" type="checkbox" required> I checked the rows against my holdings.</label>
+        <button type="submit" id="analyse" class="primary">Analyse portfolio</button>
+      </div>
+      <p id="review-note" class="notice" role="status"></p>
+    </form>
+
+    <div id="results" hidden>
+      <section class="card" aria-labelledby="results-title">
+        <header class="section-title"><div><h2 id="results-title">Portfolio review</h2><p id="data-through"></p></div></header>
+        <div class="metrics" id="metrics"></div>
+        <p id="coverage" class="notice"></p>
+        <div class="table-scroll"><table class="result-table">
+          <thead><tr><th>Holding</th><th>Market value</th><th>Unrealised P&amp;L</th><th>Weight</th><th>Plan status</th></tr></thead>
+          <tbody id="position-results"></tbody>
+        </table></div>
+      </section>
+      <section class="card" aria-labelledby="strategy-title">
+        <h2 id="strategy-title">Historical strategy comparisons</h2>
+        <p id="comparison-note"></p>
+        <div class="table-scroll" id="strategy-scroll"><table class="result-table">
+          <thead><tr><th>Holding</th><th>Strategy</th><th>Earlier closed trades</th><th>Later closed trades</th><th>Evidence</th></tr></thead>
+          <tbody id="strategy-results"></tbody>
+        </table></div>
+      </section>
+    </div>
+  </main>
+
+  <dialog id="plan-dialog" aria-labelledby="plan-title">
+    <form id="plan-form">
+      <header class="section-title"><h2 id="plan-title">Original swing plan</h2><button id="plan-close" type="button" aria-label="Close">×</button></header>
+      <p>Use the plan you recorded for this holding. This version checks a fixed stop, a 3R target and a 40-session limit.</p>
+      <label>Entry session<input id="plan-date" type="date"></label>
+      <label>Actual fill per share (₹)<input id="plan-fill" inputmode="decimal" placeholder="From your trade record"></label>
+      <label>Original stop (₹)<input id="plan-stop" inputmode="decimal"></label>
+      <label class="check"><input id="plan-open" type="checkbox"> I entered at the session open.</label>
+      <label class="check"><input id="plan-confirm" type="checkbox"> This plan covers all shares in this row. The fill and stop use the chart’s price basis.</label>
+      <div class="actions"><button class="primary" type="submit">Use this plan</button><button id="plan-remove" type="button">Remove plan</button></div>
+    </form>
+  </dialog>
+  <dialog id="preview-dialog" aria-labelledby="preview-title">
+    <header class="section-title"><h2 id="preview-title">Screenshot</h2><button id="preview-close" type="button" aria-label="Close">×</button></header>
+    <div id="preview-scroll"><div><img id="preview" alt="Selected holdings screenshot"><span id="preview-line"></span></div></div>
+  </dialog>
+</body>
+</html>

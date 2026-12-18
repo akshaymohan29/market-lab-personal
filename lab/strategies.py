@@ -4,12 +4,21 @@ features.mirror). The trend filter, the entry window and the exits are applied b
 import numpy as np
 import pandas as pd
 
-from .features import shift
+from .features import SWING_CONFIRM_BARS, shift
 
 
 def cross_up(a, b):
     a, b = np.asarray(a, float), np.broadcast_to(np.asarray(b, float), np.shape(a))
     return (a > b) & (shift(a) <= shift(b))
+
+
+def cross_session_level(close, level):
+    """Compare both closes with the fixed level available on the signal bar."""
+    return (shift(close) <= level) & (close > level)
+
+
+def touches(low, level, tolerance):
+    return low <= level + np.abs(level) * tolerance
 
 
 def nz(x):
@@ -22,11 +31,11 @@ def mn(*xs):
 
 # ----------------------------------------------------------------------------- breakouts
 def orb15(f):
-    return nz(cross_up(f["c"], f["or15h"])), (f["or15h"] + f["or15l"]) / 2
+    return cross_session_level(f["c"], f["or15h"]), (f["or15h"] + f["or15l"]) / 2
 
 
 def orb30(f):
-    return nz(cross_up(f["c"], f["or30h"])), (f["or30h"] + f["or30l"]) / 2
+    return cross_session_level(f["c"], f["or30h"]), (f["or30h"] + f["or30l"]) / 2
 
 
 def pdh_break(f):
@@ -34,7 +43,7 @@ def pdh_break(f):
 
 
 def cpr_break(f):
-    narrow = (f["cpr_top"] - f["cpr_bot"]) / f["c"] < 0.004
+    narrow = (f["cpr_top"] - f["cpr_bot"]) < 0.004 * np.abs(f["c"])
     return nz(cross_up(f["c"], f["cpr_top"])) & narrow & (f["k"] > 0), mn(f["cpr_bot"], f["low3"]) - 0.1 * f["atr"]
 
 
@@ -59,7 +68,7 @@ def gap_and_go(f):
     first_h = np.where(f["k"] >= 1, _first(f, "h"), np.nan)
     first_l = _first(f, "l")
     green = _first(f, "c") > _first(f, "o")
-    return nz(cross_up(f["c"], first_h)) & (f["gap"] > 0.4) & green & (f["k"] <= 6), first_l
+    return cross_session_level(f["c"], first_h) & (f["gap"] > 0.4) & green & (f["k"] <= 6), first_l
 
 
 def _first(f, key):
@@ -100,7 +109,7 @@ def inside_break(f):
 
 # ----------------------------------------------------------------------------- VWAP / averages / momentum
 def vwap_pullback(f):
-    touch = f["l"] <= f["vwap"] * 1.0008
+    touch = touches(f["l"], f["vwap"], 0.0008)
     return touch & (f["c"] > f["vwap"]) & (f["c"] > f["o"]) & (f["k"] >= 3), mn(f["l"], f["low3"]) - 0.2 * f["atr"]
 
 
@@ -150,7 +159,7 @@ def momentum_combo(f):
 
 def orb_vwap_rvol(f):
     s, st = orb15(f)
-    return s & (f["c"] > f["vwap"]) & (np.nan_to_num(f["rvol"], nan=1.5) >= 1.5), st
+    return s & (f["c"] > f["vwap"]) & np.isfinite(f["rvol"]) & (f["rvol"] >= 1.5), st
 
 
 def rs_pullback(f):
@@ -161,12 +170,12 @@ def rs_pullback(f):
 
 # ----------------------------------------------------------------------------- candles
 def engulf_ema(f):
-    near = f["l"] <= np.maximum(f["ema20"], f["vwap"]) * 1.002
+    near = touches(f["l"], np.maximum(f["ema20"], f["vwap"]), 0.002)
     return f["bull_engulf"] & near, mn(f["l"], shift(f["l"])) - 0.1 * f["atr"]
 
 
 def hammer_vwap(f):
-    return f["hammer"] & (f["l"] <= f["vwap"] * 1.001) & (f["c"] > f["vwap"]), f["l"] - 0.1 * f["atr"]
+    return f["hammer"] & touches(f["l"], f["vwap"], 0.001) & (f["c"] > f["vwap"]), f["l"] - 0.1 * f["atr"]
 
 
 def soldiers(f):
@@ -225,12 +234,11 @@ def fvg_retest(f):
     for i in range(2, f["n"]):
         if gap and (day[i] != day[born] or i - born > 24 or c[i] < gap[0]):
             gap = None
-        if l[i] > h[i - 2] and (c[i - 1] - o[i - 1]) > 0.8 * atr[i] and day[i - 2] == day[i]:
-            gap, born = (h[i - 2], l[i]), i
-            continue
-        if gap and i > born + 1 and l[i] <= gap[1] and c[i] > gap[1] and c[i] > o[i]:
+        if gap and l[i] <= gap[1] and c[i] > gap[1] and c[i] > o[i]:
             sig[i], stop[i] = True, gap[0] - 0.1 * atr[i]
             gap = None
+        if l[i] > h[i - 2] and (c[i - 1] - o[i - 1]) > 0.8 * atr[i] and day[i - 2] == day[i]:
+            gap, born = (h[i - 2], l[i]), i
     return sig, stop
 
 
@@ -261,17 +269,24 @@ def bos_fib(f):
 
 def double_bottom(f):
     """Two swing lows within 0.3 ATR, then a close through the high between them."""
-    h, l, c, atr, day = f["h"], f["l"], f["c"], f["atr"], f["day"]
-    swl, swh = f["swl"], f["swh"]
+    h, c, atr, day = f["h"], f["c"], f["atr"], f["day"]
+    swl = f["swl"]
     sig, stop = np.zeros(f["n"], bool), np.full(f["n"], np.nan)
     lows = []
     for i in range(1, f["n"]):
-        if np.isfinite(swl[i]) and swl[i] != swl[i - 1]:
-            lows = [x for x in lows if day[x[1]] == day[i]][-1:] + [(swl[i], i)]
-        if len(lows) == 2 and abs(lows[0][0] - lows[1][0]) < 0.3 * atr[i] and np.isfinite(swh[i]) \
-                and c[i] > swh[i] and c[i - 1] <= swh[i] and swh[i] > max(lows[0][0], lows[1][0]) + 0.5 * atr[i]:
-            sig[i], stop[i] = True, min(lows[0][0], lows[1][0]) - 0.1 * atr[i]
-            lows = []
+        if day[i] != day[i - 1]:
+            lows.clear()
+        pivot = i - SWING_CONFIRM_BARS
+        if f["swl_confirmed"][i] and day[pivot] == day[i]:
+            lows = lows[-1:] + [(swl[i], pivot)]
+        if len(lows) != 2:
+            continue
+        (first, left), (second, right) = lows
+        neckline = h[left + 1:right].max(initial=-np.inf)
+        if (abs(first - second) < 0.3 * atr[i] and neckline > max(first, second) + 0.5 * atr[i]
+                and c[i - 1] <= neckline < c[i]):
+            sig[i], stop[i] = True, min(first, second) - 0.1 * atr[i]
+            lows.clear()
     return sig, stop
 
 

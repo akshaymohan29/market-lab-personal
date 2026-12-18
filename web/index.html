@@ -6,11 +6,20 @@
 <title>Market Lab</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
-<script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
 <script>
 // Dark mode: remembered per browser; applied before the first paint so the page never flashes white.
 try { if (localStorage.getItem("ml-theme") === "dark") document.documentElement.classList.add("dark"); } catch (e) {}
 </script>
+<script src="/strategy-picker.js"></script>
+<script src="/swing-chart.js"></script>
+<script src="/capital.js"></script>
+<script src="/data-updates.js"></script>
+<script src="/upstox-live.js"></script>
+<script src="/radar-alerts.js"></script>
+<link rel="stylesheet" href="/alert-panel.css">
+<link rel="stylesheet" href="/stock-search.css">
+<script src="/stock-search.js" defer></script>
+<script src="/lightweight-charts.standalone.production.js"></script>
 <style>
 html,body{margin:0;background:#edf0f3}
 .section{display:block}
@@ -59,7 +68,7 @@ html.dark{filter:invert(.92) hue-rotate(180deg)}
 #lpm .x{border:0;background:none;font-size:22px;line-height:1;color:#6b7487;cursor:pointer;padding:4px 8px}
 #lpm .now{padding:12px 22px;background:#f6f8fa;border-bottom:1px solid #e6e9ef;font-size:12.5px;color:#3d4657}
 #lpm .now b{color:#141a26}
-#lpm .cols{display:grid;grid-template-columns:1fr 1fr;gap:16px;padding:18px 22px}
+#lpm .cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;padding:18px 22px}
 @media (max-width:760px){#lpm .cols{grid-template-columns:1fr}}
 #lpm .opt{border:1.5px solid #e1e5ec;border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:10px}
 #lpm .opt.sel{border-color:#2563eb;box-shadow:0 0 0 3px rgba(37,99,235,.10)}
@@ -87,6 +96,13 @@ html.dark{filter:invert(.92) hue-rotate(180deg)}
 #lpm .safe{display:flex;gap:9px;background:#f6f8fa;border:1px solid #e6e9ef;border-radius:10px;padding:10px 12px;font-size:12px;color:#3d4657}
 #lpm .safe svg{flex:none;width:18px;height:18px;color:#17603a;margin-top:1px}
 #lpm details summary{cursor:pointer;font-weight:600}
+#data-toolbar{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:12px;padding:8px 22px;background:#fff;font:12px Inter,system-ui,sans-serif;border-bottom:1px solid #d9dee6}
+#data-toolbar .stock-search{margin-right:auto}
+@media(max-width:640px){#data-toolbar .stock-search{flex-basis:100%}}
+#data-toggle{border:1px solid #d9dee6;border-radius:6px;padding:7px 12px;background:#fff;color:#141a26;cursor:pointer;font:600 12px Inter,system-ui,sans-serif}
+#portfolio-link{border:1px solid #d9dee6;border-radius:6px;padding:7px 12px;background:#fff;color:#141a26;text-decoration:none;font-weight:600}
+#data-host[hidden]{display:none}
+#upstox-budget-banner{color:#854909;background:#fff3db;padding:5px 8px;border-radius:6px;font-weight:650}
 </style>
 </head>
 <body>
@@ -97,6 +113,7 @@ html.dark{filter:invert(.92) hue-rotate(180deg)}
  <div class="box">
   <div class="hd"><h2 id="lpt">Live prices: where should they come from?</h2><button class="x" type="button" data-close aria-label="Close">×</button></div>
   <div class="now" id="lpnow">Checking…</div>
+  <div class="msg" id="lpmsg" role="status" style="margin:10px 22px 0"></div>
   <div class="cols">
    <div class="opt" id="opt-free">
     <h3>1. Free public data <span class="tag g">Default · no account</span></h3>
@@ -114,8 +131,14 @@ html.dark{filter:invert(.92) hue-rotate(180deg)}
     </ul>
     <div class="row"><button class="btn" id="use-free" type="button">Use free data</button></div>
    </div>
+   <div class="opt" id="opt-upstox">
+    <h3>Upstox <span class="tag b">Real-time</span></h3>
+    <div>Use your Upstox Analytics Token for live dashboard prices. The dashboard and your live charts share one connection and the IndiaTrade request budget.</div>
+    <div class="hint" id="upstox-source-hint"></div>
+    <div class="row"><button class="btn p" id="use-upstox" type="button">Use Upstox</button></div>
+   </div>
    <div class="opt" id="opt-angel">
-    <h3>2. Your own Angel One API <span class="tag b">Real-time</span></h3>
+    <h3>Your own Angel One API <span class="tag b">Real-time</span></h3>
     <div class="k">Benefits</div>
     <ul>
      <li><b>Tick-by-tick prices</b>, streamed from the exchange through Angel One and pushed to this page 4 times a second</li>
@@ -139,7 +162,6 @@ html.dark{filter:invert(.92) hue-rotate(180deg)}
      <label for="k-mpin">MPIN</label><input id="k-mpin" name="mpin" type="password" autocomplete="new-password" inputmode="numeric" placeholder="the 4-digit PIN you log in with">
      <label for="k-totp">TOTP secret</label><input id="k-totp" name="totp_secret" type="password" autocomplete="new-password" spellcheck="false" placeholder="text key under the QR code">
      <div class="hint">The keys are checked with a real Angel One login before anything is saved.</div>
-     <div class="msg" id="lpmsg" style="margin-top:10px"></div>
      <div class="row"><button class="btn p" id="save-keys" type="submit">Test &amp; save</button><button class="btn" id="use-angel" type="button">Use my Angel One</button><button class="btn" id="forget" type="button">Remove my keys</button></div>
     </form>
     <div class="safe"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
@@ -153,12 +175,72 @@ html.dark{filter:invert(.92) hue-rotate(180deg)}
  <span class="lbl">Live prices</span>
  <div class="seg">
   <button class="ch" id="ch-free" type="button"><span class="tick"></span><span>Free data <span class="bdg g">DELAYED</span><small>Yahoo + NSE · delayed a few seconds to 1 min</small></span></button>
+  <button class="ch api" id="ch-upstox" type="button"><span class="tick"></span><span>Upstox <span class="bdg b">LIVE</span><small>Analytics Token · shared budget</small></span></button>
   <button class="ch api" id="ch-api" type="button"><span class="tick"></span><svg viewBox="0 0 24 24" fill="currentColor"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg><span>Your own Angel One API <span class="bdg b">FASTER</span><small>real-time · tick-by-tick, 4 updates a second</small></span></button>
  </div>
  <span class="st"><i id="srcdot"></i><span id="srctxt">Free data</span> · <button class="how" id="srchow" type="button">How it works</button></span>
 </div>
-<div id="disc"><b>Educational software · not investment advice.</b> Everything on this page is computed on your own computer from public data (or your own Angel One feed, if you add it). Patterns and backtests are not recommendations. You are responsible for your own trades.</div>
+<div id="disc"><b>Educational software · not investment advice.</b> Market Lab computes results on your computer using public data or your selected live feed. You are responsible for your own trades.</div>
 </div>
+<div id="data-toolbar">
+  <form class="stock-search" role="search">
+    <input type="search" role="combobox" aria-label="Search stocks" aria-autocomplete="list" aria-controls="stock-matches" aria-expanded="false" placeholder="Search stocks by name or ticker" autocomplete="off" enterkeyhint="search">
+    <div class="stock-search-popup" hidden>
+      <p class="stock-search-status" role="status"></p>
+      <div id="stock-matches" role="listbox" aria-label="Matching stocks"></div>
+    </div>
+  </form>
+  <span id="data-brief" role="status">Checking downloads…</span>
+  <span id="upstox-budget-banner" role="status" hidden>Upstox paused at 80% until midnight IST</span>
+  <button id="radar-bell" aria-haspopup="dialog" aria-controls="radar-panel">
+    <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21a3 3 0 0 0 4 0M12 2v1"/></svg>
+    Radar alerts <span id="radar-count" hidden></span>
+  </button>
+  <a id="portfolio-link" href="/portfolio.html">Portfolio</a>
+  <button id="data-toggle" aria-expanded="false" aria-controls="data-host">Data &amp; Downloads</button>
+</div>
+<dialog id="radar-panel" aria-labelledby="radar-title">
+  <header>
+    <div><h2 id="radar-title">Radar alerts</h2><div id="radar-time" role="status"></div></div>
+    <button id="radar-close" aria-label="Close alerts" autofocus>×</button>
+  </header>
+  <div class="alert-layout">
+    <section>
+      <div class="alert-nav">
+        <button id="radar-current" aria-pressed="true">Current</button>
+        <button id="radar-history" aria-pressed="false">History</button>
+        <button id="radar-read" hidden>Mark all read</button>
+      </div>
+      <p id="radar-help"></p>
+      <input id="radar-search" type="search" aria-label="Search radar alerts" placeholder="Find a stock or strategy" autocomplete="off">
+      <div id="radar-items"></div>
+    </section>
+    <aside>
+      <label for="radar-scope">Notify me about</label>
+      <select id="radar-scope">
+        <option value="all">All scanned stocks</option>
+        <option value="watched">Watched in Data &amp; Downloads</option>
+        <option value="stars">Starred in Sector Map</option>
+      </select>
+      <p id="radar-scope-note"></p>
+      <button id="radar-manage">Manage watched stocks ↗</button>
+      <fieldset>
+        <legend>Alert types</legend>
+        <label><input type="checkbox" name="setup"> VCP setup ready</label>
+        <label><input type="checkbox" name="signal"> Confirmed daily signal</label>
+        <label><input type="checkbox" name="history"> Historical warning</label>
+        <p>Win rate below 25% or fewer than 5 closed trades.</p>
+        <label><input type="checkbox" name="risk"> Risk warning</label>
+        <p>Negative average net R or a simulated stop hit.</p>
+      </fieldset>
+      <label><input type="checkbox" name="desktop"> Desktop notifications</label>
+      <p id="radar-permission" role="status"></p>
+      <p id="radar-storage" role="status"></p>
+    </aside>
+  </div>
+</dialog>
+<script src="/alert-panel.js"></script>
+<div class="section" id="data-host" hidden></div>
 <div id="boot">Loading the dashboard…</div>
 <div class="section" id="smart-host"></div>
 <div class="divider"></div>
@@ -166,6 +248,41 @@ html.dark{filter:invert(.92) hue-rotate(180deg)}
 <div class="divider"></div>
 <div class="section" id="lab-host"></div>
 <script>
+let dataPanelMounted = null;
+let lastChartSelection = null;
+document.addEventListener("marketlab:chart-open", e => { lastChartSelection = e.detail; });
+window.showDataPanel = async () => {
+  const host = document.getElementById("data-host");
+  host.hidden = false;
+  document.getElementById("data-toggle").setAttribute("aria-expanded", "true");
+  if (!dataPanelMounted) dataPanelMounted = mount("data-host", "/data-admin.html").catch(e => {
+    host.textContent = "Data panel could not load. Refresh the page to retry.";
+    throw e;
+  });
+  await dataPanelMounted;
+  if (lastChartSelection) document.dispatchEvent(new CustomEvent("marketlab:chart-open", {detail: lastChartSelection}));
+  host.scrollIntoView({behavior: "smooth", block: "start"});
+};
+document.getElementById("data-toggle").onclick = () => {
+  const host = document.getElementById("data-host");
+  if (!host.hidden) {
+    host.hidden = true;
+    document.getElementById("data-toggle").setAttribute("aria-expanded", "false");
+  } else window.showDataPanel().catch(() => {});
+};
+async function downloadSummary() {
+  try {
+    const response = await fetch("/api/data/status");
+    if (!response.ok) throw Error("Status unavailable");
+    const d = await response.json();
+    const jobs = d.jobs.filter(j => j.state === "running");
+    const failed = d.jobs.filter(j => j.errors > 0);
+    document.getElementById("data-brief").textContent = jobs.length ? jobs.map(j => j.label + (j.total ? ` ${j.completed}/${j.total}` : "")).join(" · ")
+      : failed.length ? "Downloads need attention · open data panel" : `Market ${d.market.status} · ${d.market.reason} · latest completed daily session ${d.market.expected_daily}`;
+  } catch (e) { document.getElementById("data-brief").textContent = "Download status unavailable"; }
+}
+downloadSummary();
+setInterval(downloadSummary, 8000);
 async function mount(hostId, url) {
   const html = await (await fetch(url, {cache: "no-store"})).text();
   const doc = new DOMParser().parseFromString(html, "text/html");
@@ -175,7 +292,7 @@ async function mount(hostId, url) {
     .replace(/:root/g, ":host").replace(/html,body\{/g, ":host{display:block;");
   const code = [...doc.querySelectorAll("script:not([src])")].map(s => s.textContent);
   doc.querySelectorAll("script").forEach(s => s.remove());
-  root.innerHTML = `<style>${css}</style>` + doc.body.innerHTML;
+  root.innerHTML = `<link rel="stylesheet" href="/trade-details.css"><style>${css}</style>` + doc.body.innerHTML;
   // its code looks things up in its own part only
   const scoped = new Proxy(document, {get(t, p) {
     if (p === "getElementById") return id => root.getElementById(id);
@@ -185,18 +302,18 @@ async function mount(hostId, url) {
   }});
   code.forEach(c => new Function("document", c)(scoped));
 }
-// One real-time stream for the whole page: Angel One ticks (when that source is chosen), pushed by the server
-// every 250 ms (only what changed). Every part listens for the "rt" event; RT keeps the latest tick of each symbol.
+// One browser stream for the selected dashboard feed. RT keeps the latest ticks.
 window.RT = {};
 (function stream() {
   window.__MWS_RT = 1;
   const es = new EventSource("/api/rt/stream");
+  es.addEventListener("reset", () => { window.RT = {}; });
   es.onmessage = e => {
     const d = JSON.parse(e.data), out = {};
     for (const [k, v] of Object.entries(d)) { const t = {ltp: v[0], open: v[1], high: v[2], low: v[3], prev: v[4], vol: v[5], t: v[6]}; RT[k] = t; out[k] = t; }
     window.dispatchEvent(new CustomEvent("rt", {detail: out}));
   };
-  es.onerror = () => { es.close(); setTimeout(stream, 3000); };
+  es.onerror = () => { window.RT = {}; es.close(); setTimeout(stream, 3000); };
 })();
 (function theme() {
   const b = document.getElementById("theme"), root = document.documentElement;
@@ -223,21 +340,27 @@ window.RT = {};
   let S = null;
   function draw(s) {
     S = s;
-    const angel = s.mode === "angel", live = angel && s.state === "live";
-    $("opt-free").classList.toggle("sel", !angel);
+    const angel = s.mode === "angel", upstox = s.mode === "upstox", free = !angel && !upstox;
+    const live = !free && s.state === "live";
+    $("opt-free").classList.toggle("sel", free);
+    $("opt-upstox").classList.toggle("sel", upstox);
     $("opt-angel").classList.toggle("sel", angel);
-    $("ch-free").classList.toggle("on", !angel);
+    $("ch-free").classList.toggle("on", free);
+    $("ch-upstox").classList.toggle("on", upstox);
     $("ch-api").classList.toggle("on", angel);
     $("srcdot").className = live ? "on" : "";
-    $("srctxt").textContent = angel ? (live ? `Real-time from your Angel One account · ${s.subscribed.toLocaleString("en-IN")} symbols` : (s.state === "error" ? "Angel One not connected, using free data" : "Connecting to Angel One…")) : "Using free data (delayed)";
-    let now;
-    if (!angel) now = `Now using: <b>free public data</b> (Yahoo Finance and the NSE website).` + (s.has_keys ? " Your Angel One keys are saved but switched off." : "");
-    else if (live) now = `Now using: <b>your Angel One account</b>, real-time · ${s.subscribed.toLocaleString("en-IN")} symbols · ${s.ticks.toLocaleString("en-IN")} ticks received`;
-    else if (s.state === "error") now = `Using your Angel One account, but it is not connected: <b>${(s.error || "").replace(/[<>&]/g, "")}</b>. It retries on its own; free data is used meanwhile.`;
-    else if (s.state === "library missing") now = `A library is missing: close the dashboard, run install.bat (Windows) or install.sh (Mac) again, then start it.`;
-    else now = `Connecting to your Angel One account…`;
-    $("lpnow").innerHTML = now;
-    $("use-free").disabled = !angel;
+    const broker = upstox ? "Upstox" : "Angel One";
+    const status = free ? "Using free public data (delayed)" :
+      live ? `Live from ${broker} · ${s.subscribed.toLocaleString("en-IN")} symbols` :
+      s.state === "budget" ? "Upstox budget paused · using free data" :
+      `${broker} feed unavailable · using free data`;
+    $("srctxt").textContent = status;
+    $("lpnow").textContent = status + (!free && !live && s.error ? " · " + s.error : "");
+    const policy = s.usage?.policy;
+    $("upstox-source-hint").textContent = !s.upstox_configured ? "Start Market Lab with bash run.sh --upstox to load your token." :
+      policy ? `${policy.today} / ${policy.budget} requests today · stops at ${policy.stopAt}` : "The shared request limit applies when you connect.";
+    $("use-upstox").disabled = !s.upstox_configured || upstox;
+    $("use-free").disabled = free;
     $("use-angel").style.display = s.has_keys && !angel ? "" : "none";
     $("forget").style.display = s.has_keys ? "" : "none";
     $("save-keys").textContent = s.has_keys ? "Test & save new keys" : "Test & save";
@@ -249,6 +372,13 @@ window.RT = {};
     if (S && S.mode === "free") return open();
     try { draw(await post("/api/rt/mode", {mode: "free"})); } catch (e) { open(); say(e.message, false); }
   });
+  const chooseUpstox = async () => {
+    if (!S?.upstox_configured || S.mode === "upstox") return open();
+    try { draw(await post("/api/rt/mode", {mode: "upstox"})); }
+    catch (e) { open(); say(e.message, false); }
+  };
+  $("ch-upstox").addEventListener("click", chooseUpstox);
+  $("use-upstox").addEventListener("click", chooseUpstox);
   $("ch-api").addEventListener("click", async () => {
     if (S && S.has_keys && S.mode !== "angel") { try { draw(await post("/api/rt/mode", {mode: "angel"})); return; } catch (e) {} }
     open();
@@ -274,11 +404,13 @@ window.RT = {};
     try { draw(await post("/api/rt/forget")); say("Your keys were deleted from this computer. Using free data.", true); } catch (e) { say(e.message, false); }
   });
   refresh();
-  setInterval(() => { if (m.classList.contains("on") || (S && S.mode === "angel" && S.state !== "live")) refresh(); }, 3000);
+  setInterval(() => { if (m.classList.contains("on") || (S && S.mode !== "free")) refresh(); }, 3000);
   setInterval(refresh, 30000);
 })();
 (async () => {
   await mount("smart-host", "/smart.html");
+  const selection = new URLSearchParams(location.search);
+  if (selection.get("chart")) window.showUpdatedChart(selection.get("chart"), selection.get("tf") || "1d");
   document.getElementById("boot").remove();
   await mount("sector-host", "/sector.html");
   await mount("lab-host", "/lab.html");

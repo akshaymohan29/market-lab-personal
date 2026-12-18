@@ -1,0 +1,50 @@
+#radar-bell, #radar-panel button, #radar-panel select {
+  background:#fff; border:1px solid #d9dee6; border-radius:6px; color:#141a26;
+  font:600 12px Inter,system-ui,sans-serif; padding:7px 12px; cursor:pointer;
+}
+#radar-bell { display:flex; align-items:center; gap:6px }
+#radar-count { background:#2457cc; color:white; font-size:11px; border-radius:12px; padding:1px 6px }
+#radar-panel {
+  padding:0; border:0; border-radius:14px; box-shadow:0 18px 64px #10192940;
+  width:min(820px,94vw); max-height:92vh; color:#141a26; font:13px/1.45 Inter,system-ui,sans-serif;
+  --line:#e2e7ef; --blue:#2054c9; --muted:#586579;
+}
+#radar-panel::backdrop { background:#141a2670 }
+#radar-panel header, #radar-panel .alert-nav { display:flex; align-items:center; gap:8px }
+#radar-panel header { justify-content:space-between; border-bottom:1px solid var(--line); padding:15px 20px }
+#radar-panel h2 { font-size:20px; margin:0 }
+#radar-panel #radar-close { font-size:20px; padding:3px 10px }
+#radar-panel .alert-layout { display:grid; grid-template-columns:minmax(0,1fr) 280px }
+#radar-panel section, #radar-panel aside { padding:16px 20px; min-width:0 }
+#radar-panel aside { background:#f6f8fb; border-left:1px solid var(--line) }
+#radar-panel p, #radar-time { font-size:12px; color:var(--muted); margin:5px 0 }
+#radar-panel label, #radar-panel legend { font-weight:600; display:flex; gap:7px; align-items:center; padding:0 }
+#radar-panel select { width:100%; margin:7px 0 2px; padding:8px; font-weight:500 }
+#radar-panel fieldset { margin:14px 0; padding:0 0 12px; border:none; border-bottom:1px solid var(--line) }
+#radar-panel fieldset label { margin-top:10px; font-weight:500 }
+#radar-panel input { accent-color:var(--blue); margin:0; width:15px; height:15px }
+#radar-panel fieldset p, #radar-permission { padding-left:22px }
+#radar-panel #radar-manage, #radar-panel #radar-read { color:var(--blue); border:0; background:transparent; padding:5px 0 }
+#radar-read { margin-left:auto }
+#radar-panel [aria-pressed=true], #radar-panel button:hover, #radar-bell:hover { color:#184fb9; background:#eef4ff; border-color:#bad1ff }
+#radar-panel #radar-help { margin:10px 0 }
+#radar-search { box-sizing:border-box; width:100%; font:inherit; color:inherit; margin-bottom:10px; padding:7px 10px; border-radius:6px; border:1px solid #cad3e2 }
+#radar-items { max-height:min(48vh,430px); overflow:auto; padding:2px }
+#radar-items .alert-entry {
+  display:grid; gap:4px; width:100%; text-align:left; margin:0 0 7px; padding:10px 12px;
+  font-weight:500; line-height:1.4; border-left:3px solid #3265d8;
+}
+#radar-items .alert-entry[data-kind=history] { border-left-color:#c47b15 }
+#radar-items .alert-entry[data-kind=risk] { border-left-color:#ca334d }
+#radar-items .alert-entry[data-kind=signal] { border-left-color:#248757 }
+#radar-items b { font-size:13px }
+#radar-items small { font-size:11.5px; color:var(--muted) }
+#radar-items .alert-entry.unread { background:#f2f6ff }
+#radar-items .unread b::before { content:""; display:inline-block; background:var(--blue); width:7px; height:7px; border-radius:50%; margin-right:6px }
+#radar-panel #radar-storage { color:#97411a }
+@media(max-width:720px) {
+  #radar-panel .alert-layout { grid-template-columns:1fr }
+  #radar-panel section, #radar-panel aside { padding:12px }
+  #radar-items { max-height:35vh }
+  #radar-panel .alert-nav { flex-wrap:wrap }
+}

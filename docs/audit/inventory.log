@@ -1,0 +1,12 @@
+empty or unavailable 1d NIFTYMIDCAP 1
+       bars  excluded  duplicates  unsorted  bad_ohlc  invalid_volume  zero_volume  missing_vs_nifty  large_moves
+tf                                                                                                               
+1d   586583        10           0         0         0               0         2425               132           10
+5m    10865         0           0         0         0               0         6353                 0            0
+60m   22151         0           0         0         0               0        11802                 0            0
+tf
+1d     522
+5m       3
+60m      5
+dtype: int64
+Prefix comparisons 4508

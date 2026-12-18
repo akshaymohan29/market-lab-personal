@@ -72,7 +72,7 @@ def has_keys(d=None):
 def mode():
     d = _read()
     m = d.get("mode")
-    if m in ("free", "angel"):
+    if m in ("free", "angel", "upstox"):
         return m
     return "angel" if has_keys(d) else "free"
 
@@ -110,8 +110,8 @@ def public_status():
 
 
 def set_mode(m):
-    if m not in ("free", "angel"):
-        raise ValueError("mode must be free or angel")
+    if m not in ("free", "angel", "upstox"):
+        raise ValueError("Choose free data, Angel One or Upstox.")
     if m == "angel" and not has_keys():
         raise ValueError("Save your Angel One keys first.")
     d = _read()

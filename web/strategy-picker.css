@@ -1,0 +1,17 @@
+.strategy-picker { position: relative; display: inline-flex; }
+.strategy-ranking { color: var(--muted); font-size: 11.5px; margin: 6px 0; }
+.strategy-picker > button { font: 600 11.5px Inter,sans-serif; color: var(--ink); background: white; border: 1px solid var(--line); border-radius: 6px; padding: 3px 8px; cursor: pointer; }
+.strategy-menu { position: absolute; top: calc(100% + 3px); z-index: 12; background: white; color: var(--ink); border: 1px solid var(--line); border-radius: 8px; padding: 4px; width: max-content; max-width: calc(100vw - 16px); max-height: min(320px, 48vh); overflow: auto; box-shadow: 0 5px 20px #18294330; }
+.strategy-menu button { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; width: 100%; border: 0; padding: 6px 8px; background: white; color: inherit; font: 500 12px Inter,sans-serif; text-align: left; cursor: pointer; }
+.strategy-menu button[aria-checked=true] { font-weight: 750; background: #edf3fb; }
+.strategy-menu button:focus-visible, .strategy-picker > button:focus-visible { outline: 2px solid #28589e; outline-offset: -2px; }
+.strategy-menu button:hover { background: #eef1f5; }
+.strategy-menu small { margin-left: auto; white-space: nowrap; }
+.rank-badge { flex: none; min-width: 1.5em; line-height: 1.5; border-radius: 4px; color: white; font-weight: 700; text-align: center; }
+.rank-1 { background: #855900; }
+.rank-2 { background: #295da0; }
+.rank-3 { background: #7e439a; }
+.rank-4 { background: #006e66; }
+.rank-5 { background: #a43c5d; }
+.strategy-open { color: var(--up, #14734d); font-size: 11px; font-weight: 750; white-space: nowrap; }
+.open-trade-action { color: var(--blue, #2563eb); text-decoration: underline; }

@@ -1,0 +1,20 @@
+removed training closures 2 best [datetime.date(2025, 1, 6)] Top 2 [datetime.date(2025, 1, 7)]
+stop training closures 2 best [datetime.date(2025, 1, 6)] Top 2 [datetime.date(2025, 1, 7)]
+target training closures 2 best [datetime.date(2025, 1, 6)] Top 2 [datetime.date(2025, 1, 7)]
+IGIL 2025-06-30 insufficient history 123
+IGIL 2025-12-31 insufficient history 249
+GROWW 2025-06-30 insufficient history 0
+GROWW 2025-12-31 insufficient history 35
+GROWW 2026-06-30 insufficient history 154
+57 exact order comparisons
+fixed_vcp base 81 mismatches [0, 0] ending equity change in paisa 0
+fixed_vcp stress 81 mismatches [2, 0] ending equity change in paisa -4
+[[('NAVA', '2025-08-22', (2905403, 2924982, 2612860), (2905402, 2924981, 2612860)), ('APLAPOLLO', '2025-10-30', (6759252, 6799815, 6258680), (6759253, 6799816, 6258680))], []]
+training_fixed base 149 mismatches [0, 0] ending equity change in paisa 0
+training_fixed stress 147 mismatches [2, 0] ending equity change in paisa -4
+[[('RHIM', '2025-08-12', (3679050, 3702842, 3379118), (3679050, 3702842, 3379117)), ('TRENT', '2026-10-06', (3083080, 3103627, 3785711), (3083080, 3103627, 3785710))], []]
+stock_best base 239 mismatches [0, 0] ending equity change in paisa 0
+stock_best stress 228 mismatches [0, 0] ending equity change in paisa -12
+top_2 base 203 mismatches [0, 0] ending equity change in paisa 0
+top_2 stress 213 mismatches [5, 0] ending equity change in paisa -10
+[[('LLOYDSME', '2025-01-30', (3155653, 3176595, 2676290), (3155652, 3176594, 2676290)), ('ANANDRATHI', '2025-09-16', (2900397, 2919949, 2917190), (2900398, 2919950, 2917190)), ('HINDZINC', '2026-01-21', (3208605, 3229835, 2652845), (3208605, 3229835, 2652844)), ('AIAENG', '2025-12-10', (4200696, 4227328, 4266699), (4200697, 4227329, 4266699)), ('PFOCUS', '2026-02-20', (6695188, 6735402, 5996498), (6695189, 6735403, 5996498))], []]

@@ -1,0 +1,183 @@
+test_daily_cache_merges_different_timestamps_for_one_ist_session (test_bar_completion.CompletionTests.test_daily_cache_merges_different_timestamps_for_one_ist_session) ... ok
+test_daily_close_boundary (test_bar_completion.CompletionTests.test_daily_close_boundary) ... ok
+test_intraday_close_boundary (test_bar_completion.CompletionTests.test_intraday_close_boundary) ... ok
+test_legacy_midday_snapshot_stays_incomplete (test_bar_completion.CompletionTests.test_legacy_midday_snapshot_stays_incomplete) ... ok
+test_chart_top_five_matches_backtest_for_every_stock (test_cached_stock_ranking.CachedStockRankingTest.test_chart_top_five_matches_backtest_for_every_stock) ... skipped 'Set MARKETLAB_TEST_STOCK_HISTORY=1 to audit cached stock history'
+test_amount_validation (test_capital.CapitalTests.test_amount_validation) ... ok
+test_chart_uses_unrounded_next_open_and_skips_pending (test_capital.CapitalTests.test_chart_uses_unrounded_next_open_and_skips_pending) ... ERROR
+test_closed_then_open_reinvests_once_with_cash_left_over (test_capital.CapitalTests.test_closed_then_open_reinvests_once_with_cash_left_over) ... ok
+test_entry_year_marks_at_year_end_and_excludes_previous_entries (test_capital.CapitalTests.test_entry_year_marks_at_year_end_and_excludes_previous_entries) ... ERROR
+test_fixed_budget_does_not_reinvest_winnings (test_capital.CapitalTests.test_fixed_budget_does_not_reinvest_winnings) ... ok
+test_fixed_budget_excludes_extra_money_after_loss (test_capital.CapitalTests.test_fixed_budget_excludes_extra_money_after_loss) ... ok
+test_malformed_fills_cannot_inflate_results (test_capital.CapitalTests.test_malformed_fills_cannot_inflate_results) ... ok
+test_size_includes_fees_and_skip_charges_nothing (test_capital.CapitalTests.test_size_includes_fees_and_skip_charges_nothing) ... ok
+test_before_first_intraday_close_previous_session_can_be_complete (test_data_control.DataControlTests.test_before_first_intraday_close_previous_session_can_be_complete) ... ok
+test_cache_merge_preserves_both_concurrent_writes (test_data_control.DataControlTests.test_cache_merge_preserves_both_concurrent_writes) ... ok
+test_chart_and_strategy_cache_use_one_candle_per_daily_session (test_data_control.DataControlTests.test_chart_and_strategy_cache_use_one_candle_per_daily_session) ... ok
+test_chart_validation_prevents_invalid_cache_replacement (test_data_control.DataControlTests.test_chart_validation_prevents_invalid_cache_replacement) ... ok
+test_daily_open_timestamp_is_current_after_friday_close (test_data_control.DataControlTests.test_daily_open_timestamp_is_current_after_friday_close) ... ok
+test_failed_chart_keeps_previous_success_evidence (test_data_control.DataControlTests.test_failed_chart_keeps_previous_success_evidence) ... ok
+test_failed_job_is_partial_without_success_timestamp (test_data_control.DataControlTests.test_failed_job_is_partial_without_success_timestamp) ... ok
+test_intraday_early_friday_data_is_stale_and_final_interval_is_current (test_data_control.DataControlTests.test_intraday_early_friday_data_is_stale_and_final_interval_is_current) ... ok
+test_invalid_saved_preferences_pause_broad_downloads (test_data_control.DataControlTests.test_invalid_saved_preferences_pause_broad_downloads) ... ok
+test_manual_failure_publishes_error_without_success_evidence (test_data_control.DataControlTests.test_manual_failure_publishes_error_without_success_evidence) ... ok
+test_manual_refresh_is_scoped_and_rejects_overlap (test_data_control.DataControlTests.test_manual_refresh_is_scoped_and_rejects_overlap) ... ok
+test_manual_refresh_publishes_symbol_timeframe_and_real_data_time (test_data_control.DataControlTests.test_manual_refresh_publishes_symbol_timeframe_and_real_data_time) ... ok
+test_midday_response_does_not_become_complete_by_aging (test_data_control.DataControlTests.test_midday_response_does_not_become_complete_by_aging) ... ok
+test_open_market_checks_price_delay_and_expected_candle_boundary (test_data_control.DataControlTests.test_open_market_checks_price_delay_and_expected_candle_boundary) ... ok
+test_sector_history_downloads_only_watched_and_does_not_mark_stale_success (test_data_control.DataControlTests.test_sector_history_downloads_only_watched_and_does_not_mark_stale_success) ... ok
+test_settings_persist_and_scope_keeps_benchmarks (test_data_control.DataControlTests.test_settings_persist_and_scope_keeps_benchmarks) ... ok
+test_status_does_not_download_and_reports_missing_cache (test_data_control.DataControlTests.test_status_does_not_download_and_reports_missing_cache) ... ok
+test_successful_download_with_old_candles_is_reported_partial (test_data_control.DataControlTests.test_successful_download_with_old_candles_is_reported_partial) ... ok
+test_watched_batch_rechecks_symbols_removed_while_running (test_data_control.DataControlTests.test_watched_batch_rechecks_symbols_removed_while_running) ... ok
+test_break_even_gap_preserves_the_scaled_leg (test_execution_audit.IntradayExecutionTest.test_break_even_gap_preserves_the_scaled_leg) ... ok
+test_entry_window_uses_fill_time_and_rejects_overnight_entries (test_execution_audit.IntradayExecutionTest.test_entry_window_uses_fill_time_and_rejects_overnight_entries) ... ok
+test_gap_through_stop_is_shared_across_exit_modes (test_execution_audit.IntradayExecutionTest.test_gap_through_stop_is_shared_across_exit_modes) ... ok
+test_journal_preserves_legacy_rows_and_labels_replays (test_execution_audit.IntradayExecutionTest.test_journal_preserves_legacy_rows_and_labels_replays) ... ok
+test_live_and_engine_share_cost_gate_and_exit_result (test_execution_audit.IntradayExecutionTest.test_live_and_engine_share_cost_gate_and_exit_result) ... ok
+test_partial_last_session_is_marked_live_and_skipped_in_research (test_execution_audit.IntradayExecutionTest.test_partial_last_session_is_marked_live_and_skipped_in_research) ... ok
+test_report_handles_empty_hourly_candidate_and_counts_cost_boundary (test_execution_audit.IntradayExecutionTest.test_report_handles_empty_hourly_candidate_and_counts_cost_boundary) ... ok
+test_yahoo_partial_bar_is_removed_before_memoization (test_execution_audit.IntradayExecutionTest.test_yahoo_partial_bar_is_removed_before_memoization) ... ok
+test_legacy_historical_rows_get_the_saved_strategy_without_rebuilding (test_execution_audit.SwingExecutionTest.test_legacy_historical_rows_get_the_saved_strategy_without_rebuilding) ... ok
+test_metrics_include_the_first_session_and_first_return_of_a_year (test_execution_audit.SwingExecutionTest.test_metrics_include_the_first_session_and_first_return_of_a_year) ... ok
+test_open_marks_stay_in_equity_and_sizing_uses_open (test_execution_audit.SwingExecutionTest.test_open_marks_stay_in_equity_and_sizing_uses_open) ... ok
+test_portfolio_candidates_ignore_skipped_overlap_and_radar_uses_regime_before_entry (test_execution_audit.SwingExecutionTest.test_portfolio_candidates_ignore_skipped_overlap_and_radar_uses_regime_before_entry) ... ok
+test_radar_uses_current_setups_and_keeps_marks_for_open_simulations (test_execution_audit.SwingExecutionTest.test_radar_uses_current_setups_and_keeps_marks_for_open_simulations) ... ok
+test_real_stop_at_last_close_is_distinct_from_an_open_mark (test_execution_audit.SwingExecutionTest.test_real_stop_at_last_close_is_distinct_from_an_open_mark) ... ok
+test_same_day_exit_proceeds_and_slot_are_unavailable_at_open (test_execution_audit.SwingExecutionTest.test_same_day_exit_proceeds_and_slot_are_unavailable_at_open) ... ok
+test_same_day_sale_does_not_increase_spending_in_a_free_slot (test_execution_audit.SwingExecutionTest.test_same_day_sale_does_not_increase_spending_in_a_free_slot) ... ok
+test_stock_stats_exclude_censored_outcomes (test_execution_audit.SwingExecutionTest.test_stock_stats_exclude_censored_outcomes) ... ok
+test_training_exit_selection_keeps_worse_holdout_and_excludes_open_marks (test_execution_audit.SwingExecutionTest.test_training_exit_selection_keeps_worse_holdout_and_excludes_open_marks) ... ok
+test_backend_connection_error_still_returns_500 (test_http_responses.HttpResponseTests.test_backend_connection_error_still_returns_500) ... ok
+test_cancelled_get_stops_writing_without_a_traceback (test_http_responses.HttpResponseTests.test_cancelled_get_stops_writing_without_a_traceback) ... ok
+test_cancelled_post_stops_writing_its_error_response (test_http_responses.HttpResponseTests.test_cancelled_post_stops_writing_its_error_response) ... ok
+test_chart_catalogues_do_not_require_saved_reports (test_http_responses.HttpResponseTests.test_chart_catalogues_do_not_require_saved_reports) ... ok
+test_cache_respects_publication_cutoff_and_indian_date (test_institutional_flows.InstitutionalFlowTests.test_cache_respects_publication_cutoff_and_indian_date) ... ok
+test_existing_cache_rows_display_without_fetching_again (test_institutional_flows.InstitutionalFlowTests.test_existing_cache_rows_display_without_fetching_again) ... ok
+test_failed_requests_keep_cache_and_report_error_until_next_day (test_institutional_flows.InstitutionalFlowTests.test_failed_requests_keep_cache_and_report_error_until_next_day) ... ok
+test_feature_respects_shared_cutoff (test_institutional_flows.InstitutionalFlowTests.test_feature_respects_shared_cutoff) ... ok
+test_high_boundary_uses_only_earlier_reports_and_the_last_sixty (test_institutional_flows.InstitutionalFlowTests.test_high_boundary_uses_only_earlier_reports_and_the_last_sixty) ... ok
+test_high_compares_with_preceding_sessions (test_institutional_flows.InstitutionalFlowTests.test_high_compares_with_preceding_sessions) ... ok
+test_invalid_payload_is_distinct_from_empty_or_not_yet_eligible (test_institutional_flows.InstitutionalFlowTests.test_invalid_payload_is_distinct_from_empty_or_not_yet_eligible) ... ok
+test_missing_token_uses_saved_values_without_requests (test_institutional_flows.InstitutionalFlowTests.test_missing_token_uses_saved_values_without_requests) ... ok
+test_provider_cooldown_defers_both_requests (test_institutional_flows.InstitutionalFlowTests.test_provider_cooldown_defers_both_requests) ... ok
+test_reads_and_concurrent_tabs_reuse_two_budgeted_requests (test_institutional_flows.InstitutionalFlowTests.test_reads_and_concurrent_tabs_reuse_two_budgeted_requests) ... ok
+test_refresh_crossing_midnight_stops_before_next_request (test_institutional_flows.InstitutionalFlowTests.test_refresh_crossing_midnight_stops_before_next_request) ... ok
+test_reports_before_publication_and_after_failure_use_cache (test_institutional_flows.InstitutionalFlowTests.test_reports_before_publication_and_after_failure_use_cache) ... ok
+test_rolling_limit_does_not_spend_an_unsent_request (test_institutional_flows.InstitutionalFlowTests.test_rolling_limit_does_not_spend_an_unsent_request) ... ok
+test_special_sunday_report_and_following_monday_before_close (test_institutional_flows.InstitutionalFlowTests.test_special_sunday_report_and_following_monday_before_close) ... ok
+test_check_uses_cached_close_and_keeps_a_confirmed_earlier_exit (test_portfolio_alerts.PortfolioAlertTests.test_check_uses_cached_close_and_keeps_a_confirmed_earlier_exit) ... ok
+test_invalid_threshold_is_rejected_before_opening_bookmarks (test_portfolio_alerts.PortfolioAlertTests.test_invalid_threshold_is_rejected_before_opening_bookmarks) ... ok
+test_smaller_threshold_hides_only_near_stop (test_portfolio_alerts.PortfolioAlertTests.test_smaller_threshold_hides_only_near_stop) ... ok
+test_invalid_holding_keeps_existing_snapshot (test_portfolio_bookmarks.PortfolioBookmarksTest.test_invalid_holding_keeps_existing_snapshot) ... ok
+test_replacement_and_deletion_require_the_right_name (test_portfolio_bookmarks.PortfolioBookmarksTest.test_replacement_and_deletion_require_the_right_name) ... ok
+test_save_list_and_load_restore_metadata_without_images (test_portfolio_bookmarks.PortfolioBookmarksTest.test_save_list_and_load_restore_metadata_without_images) ... ok
+test_40_session_limit_and_later_stale_candle (test_portfolio_review.ReviewTests.test_40_session_limit_and_later_stale_candle) ... ok
+test_actual_entry_and_cutoff (test_portfolio_review.ReviewTests.test_actual_entry_and_cutoff) ... ok
+test_conflicting_known_ticker_is_never_used_for_a_plan_or_price (test_portfolio_review.ReviewTests.test_conflicting_known_ticker_is_never_used_for_a_plan_or_price) ... ok
+test_gap_and_same_bar_exit (test_portfolio_review.ReviewTests.test_gap_and_same_bar_exit) ... ok
+test_missing_session_and_intraday_entry_cannot_confirm_continue (test_portfolio_review.ReviewTests.test_missing_session_and_intraday_entry_cannot_confirm_continue) ... ok
+test_valuation_totals_exclude_unpriced_cost_from_return (test_portfolio_review.ReviewTests.test_valuation_totals_exclude_unpriced_cost_from_return) ... ok
+test_columns_are_grouped_even_if_recognized_out_of_order (test_portfolio_review.ScreenshotTests.test_columns_are_grouped_even_if_recognized_out_of_order) ... ok
+test_cost_check_allows_rounding_in_the_displayed_average (test_portfolio_review.ScreenshotTests.test_cost_check_allows_rounding_in_the_displayed_average) ... ok
+test_cropped_title_links_to_the_visible_share_count (test_portfolio_review.ScreenshotTests.test_cropped_title_links_to_the_visible_share_count) ... ok
+test_misread_average_needs_manual_entry_even_at_high_ocr_confidence (test_portfolio_review.ScreenshotTests.test_misread_average_needs_manual_entry_even_at_high_ocr_confidence) ... ok
+test_missing_price_is_empty_instead_of_guessing (test_portfolio_review.ScreenshotTests.test_missing_price_is_empty_instead_of_guessing) ... ok
+test_cached_scores_follow_both_file_versions_and_evict_old_keys (test_stock_ranking.StockRankingTest.test_cached_scores_follow_both_file_versions_and_evict_old_keys) ... ok
+test_rank_and_selected_chart_share_fills_and_candidate_filter (test_stock_ranking.StockRankingTest.test_rank_and_selected_chart_share_fills_and_candidate_filter) ... ok
+test_vcp_is_first_when_its_closed_trades_score_highest (test_stock_ranking.StockRankingTest.test_vcp_is_first_when_its_closed_trades_score_highest) ... ok
+test_exact_ticker_is_first_even_when_there_are_many_matches (test_stock_search.SearchTests.test_exact_ticker_is_first_even_when_there_are_many_matches) ... ok
+test_sector_map_can_still_search_sectors (test_stock_search.SearchTests.test_sector_map_can_still_search_sectors) ... ok
+test_stock_search_uses_the_nse_list_before_classification_finishes (test_stock_search.SearchTests.test_stock_search_uses_the_nse_list_before_classification_finishes) ... ok
+test_latest_strictly_prior_local_date (test_strategy_rules.DailyContextTest.test_latest_strictly_prior_local_date) ... ok
+test_cpr_width_in_both_orientations (test_strategy_rules.MirroredRulesTest.test_cpr_width_in_both_orientations) ... ok
+test_percentage_touch_on_either_side_of_zero (test_strategy_rules.MirroredRulesTest.test_percentage_touch_on_either_side_of_zero) ... ok
+test_first_eligible_break_then_recross (test_strategy_rules.OpeningRulesTest.test_first_eligible_break_then_recross) ... ok
+test_range_must_fit_the_bar_timeframe (test_strategy_rules.OpeningRulesTest.test_range_must_fit_the_bar_timeframe) ... ok
+test_relative_volume_requires_a_finite_reading_at_threshold (test_strategy_rules.OpeningRulesTest.test_relative_volume_requires_a_finite_reading_at_threshold) ... ok
+test_equal_lows_are_distinct_only_when_confirmed (test_strategy_rules.StructureRulesTest.test_equal_lows_are_distinct_only_when_confirmed) ... ok
+test_immediate_fvg_retest_can_form_a_new_gap (test_strategy_rules.StructureRulesTest.test_immediate_fvg_retest_can_form_a_new_gap) ... ok
+test_every_strategy_shows_its_own_pending_and_open_trade (test_swing_chart.SwingChartTest.test_every_strategy_shows_its_own_pending_and_open_trade) ... ok
+test_last_trade_closed_same_day_does_not_show_as_open (test_swing_chart.SwingChartTest.test_last_trade_closed_same_day_does_not_show_as_open) ... ok
+test_missing_nifty_does_not_block_stock_chart_or_enable_filtered_vcp (test_swing_chart.SwingChartTest.test_missing_nifty_does_not_block_stock_chart_or_enable_filtered_vcp) ... ok
+test_pending_signal_distinguishes_a_session_in_progress_from_delayed_history (test_swing_chart.SwingChartTest.test_pending_signal_distinguishes_a_session_in_progress_from_delayed_history) ... ok
+test_switching_strategies_changes_reference_lines_and_keeps_status_accurate (test_swing_chart.SwingChartTest.test_switching_strategies_changes_reference_lines_and_keeps_status_accurate) ... ok
+test_authorization_handshake_and_backfill_take_three_slots_then_socket_closes (test_upstox_live.UpstoxLiveTests.test_authorization_handshake_and_backfill_take_three_slots_then_socket_closes) ... ok
+test_automatic_limit_keeps_saved_lower_cap_and_same_day_stop (test_upstox_live.UpstoxLiveTests.test_automatic_limit_keeps_saved_lower_cap_and_same_day_stop) ... ok
+test_chart_status_calculates_indicators_on_new_candle_versions (test_upstox_live.UpstoxLiveTests.test_chart_status_calculates_indicators_on_new_candle_versions) ... ok
+test_cutoff_closes_socket_before_any_provider_call (test_upstox_live.UpstoxLiveTests.test_cutoff_closes_socket_before_any_provider_call) ... ok
+test_dashboard_prices_use_market_and_index_ticks_until_budget_pause (test_upstox_live.UpstoxLiveTests.test_dashboard_prices_use_market_and_index_ticks_until_budget_pause) ... ok
+test_dashboard_shares_one_connection_and_only_backfills_open_charts (test_upstox_live.UpstoxLiveTests.test_dashboard_shares_one_connection_and_only_backfills_open_charts) ... ok
+test_enabling_with_only_token_uses_automatic_daily_limit (test_upstox_live.UpstoxLiveTests.test_enabling_with_only_token_uses_automatic_daily_limit) ... ok
+test_legacy_and_corrupt_daily_context_leave_live_candles_available (test_upstox_live.UpstoxLiveTests.test_legacy_and_corrupt_daily_context_leave_live_candles_available) ... ok
+test_live_candles_use_provider_ohlc_and_completed_seed_wins (test_upstox_live.UpstoxLiveTests.test_live_candles_use_provider_ohlc_and_completed_seed_wins) ... ok
+test_lowering_cap_stops_current_existing_usage (test_upstox_live.UpstoxLiveTests.test_lowering_cap_stops_current_existing_usage) ... ok
+test_only_secure_upstox_stream_address (test_upstox_live.UpstoxLiveTests.test_only_secure_upstox_stream_address) ... ok
+test_temporary_lease_and_pinned_stock (test_upstox_live.UpstoxLiveTests.test_temporary_lease_and_pinned_stock) ... ok
+test_two_app_clients_cannot_cross_cutoff_and_restart_cannot_unlock (test_upstox_live.UpstoxLiveTests.test_two_app_clients_cannot_cross_cutoff_and_restart_cannot_unlock) ... ok
+
+======================================================================
+ERROR: test_chart_uses_unrounded_next_open_and_skips_pending (test_capital.CapitalTests.test_chart_uses_unrounded_next_open_and_skips_pending)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/akshay/learn_and_test/daytrade/audit-work/tests/test_capital.py", line 111, in test_chart_uses_unrounded_next_open_and_skips_pending
+    base = chart("rr2_20", None)
+  File "/Users/akshay/learn_and_test/daytrade/audit-work/tests/test_capital.py", line 108, in chart
+    return swing_live.trades_for("TEST", "Test", mode, nifty=pd.DataFrame(),
+           ~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                                 capital=amount, include_top=False)
+                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/akshay/learn_and_test/daytrade/audit-work/lab/swing_live.py", line 135, in trades_for
+    ranking, opened = _chart_scores(d, f)
+                      ~~~~~~~~~~~~~^^^^^^
+  File "/Users/akshay/learn_and_test/daytrade/audit-work/lab/swing_live.py", line 245, in _chart_scores
+    scores = _rank(f, open_entries=entries)
+  File "/Users/akshay/learn_and_test/daytrade/audit-work/lab/swing_live.py", line 227, in _rank
+    for i, _, entry, risk, _, px, reason in _replay(f, name, RANK_EXIT, name == CAND["strat"]):
+                                            ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/akshay/learn_and_test/daytrade/audit-work/lab/swing_live.py", line 85, in _replay
+    for i, stop in S.entry_candidates(f, strat, market_only=market_only):
+                   ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/akshay/learn_and_test/daytrade/audit-work/lab/swing.py", line 230, in entry_candidates
+    sig, stop = STRATS[strat][0](f)
+                ~~~~~~~~~~~~~~~~^^^
+  File "/Users/akshay/learn_and_test/daytrade/audit-work/lab/swing.py", line 96, in s_breakout20
+    return X(f["c"] > f["hh20"]) & f["uptrend"], f["c"] - 2 * f["atr"]
+                      ~^^^^^^^^
+KeyError: 'hh20'
+
+======================================================================
+ERROR: test_entry_year_marks_at_year_end_and_excludes_previous_entries (test_capital.CapitalTests.test_entry_year_marks_at_year_end_and_excludes_previous_entries)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/Users/akshay/learn_and_test/daytrade/audit-work/tests/test_capital.py", line 49, in test_entry_year_marks_at_year_end_and_excludes_previous_entries
+    old, new, full = chart("2025"), chart("2026"), chart(None)
+                     ~~~~~^^^^^^^^
+  File "/Users/akshay/learn_and_test/daytrade/audit-work/tests/test_capital.py", line 46, in chart
+    return swing_live.trades_for("TEST", "Test", "rr3_40", nifty=pd.DataFrame(),
+           ~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                                 capital="1000", include_top=False, year=year, mode="fixed")
+                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/akshay/learn_and_test/daytrade/audit-work/lab/swing_live.py", line 135, in trades_for
+    ranking, opened = _chart_scores(d, f)
+                      ~~~~~~~~~~~~~^^^^^^
+  File "/Users/akshay/learn_and_test/daytrade/audit-work/lab/swing_live.py", line 245, in _chart_scores
+    scores = _rank(f, open_entries=entries)
+  File "/Users/akshay/learn_and_test/daytrade/audit-work/lab/swing_live.py", line 227, in _rank
+    for i, _, entry, risk, _, px, reason in _replay(f, name, RANK_EXIT, name == CAND["strat"]):
+                                            ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/akshay/learn_and_test/daytrade/audit-work/lab/swing_live.py", line 85, in _replay
+    for i, stop in S.entry_candidates(f, strat, market_only=market_only):
+                   ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/akshay/learn_and_test/daytrade/audit-work/lab/swing.py", line 230, in entry_candidates
+    sig, stop = STRATS[strat][0](f)
+                ~~~~~~~~~~~~~~~~^^^
+  File "/Users/akshay/learn_and_test/daytrade/audit-work/lab/swing.py", line 96, in s_breakout20
+    return X(f["c"] > f["hh20"]) & f["uptrend"], f["c"] - 2 * f["atr"]
+                      ~^^^^^^^^
+KeyError: 'hh20'
+
+----------------------------------------------------------------------
+Ran 117 tests in 0.549s
+
+FAILED (errors=2, skipped=1)
