@@ -48,6 +48,20 @@ try {
   picker.render(names, candidate, "candidate", []);
   assert(select.options.length === 6, "No duplicate VCP in the regular picker");
   assert(!menu.querySelector(".rank-badge") && !select.selectedOptions[0].dataset.exit, "Clear obsolete ranks");
+  picker.render(names, candidate, "candidate", ranks, {stock:true});
+  const beforeRestart = menu.children[ranks.length];
+  assert(beforeRestart.dataset.name === BREADTH_STRATEGY && beforeRestart.getAttribute("aria-disabled") === "true",
+    "Show the missing stock strategy after the ranks when the server catalogue is old");
+  assert(beforeRestart.textContent.includes("Restart Market Lab to enable"), "Explain the missing strategy");
+  beforeRestart.click();
+  assert(select.value === "candidate", "An unavailable strategy cannot switch the chart");
+  picker.render([...names, BREADTH_STRATEGY], candidate, "candidate", ranks, {stock:true});
+  button.click();
+  const featured = menu.children[ranks.length];
+  assert(featured.classList.contains("breadth-strategy") && !featured.hasAttribute("aria-disabled"),
+    "Highlight the available strategy after the ranks");
+  featured.click();
+  assert(change.value === BREADTH_STRATEGY, "The highlighted strategy is selectable");
   const status = document.querySelector("#ranking-status");
   renderStockRanking(status, true, {top_strategies: []});
   assert(!status.hidden && status.textContent.includes("No strategy reached 3 closed trades"), "Explain zero eligible rules");

@@ -1,5 +1,75 @@
 const swingSession = time => Math.floor((time + 19800) / 86400);
 
+function swingTradePricePath(result, trade, chartData) {
+  if (trade.price_path) return trade.price_path;
+  // A running server may still send the older trade payload. Reuse its loaded daily chart.
+  if (chartData?.tf !== "1d" || chartData.sym !== result.sym) return [];
+  const entry = swingSession(trade.t_in), end = swingSession(trade.t_out);
+  const candles = chartData.candles.filter(candle => {
+    const session = swingSession(candle.time);
+    return session >= entry && session <= end && candle.volume > 0;
+  });
+  if (!candles.length || candles.length !== trade.days ||
+      swingSession(candles[0].time) !== entry || swingSession(candles.at(-1).time) !== end) return [];
+  return candles.map(({time, close}, i) => {
+    const date = new Date(swingSession(time) * 86400000).toISOString().slice(0, 10);
+    return [date, i === candles.length - 1 ? trade.p_out : close];
+  });
+}
+
+function drawSwingTradePrice(dialog, result, trade, chartData) {
+  const host = dialog.querySelector(".trade-price-chart");
+  const path = swingTradePricePath(result, trade, chartData);
+  const points = path.map(([date, value]) => ({time: Date.parse(date) / 1000, value}));
+  const readout = dialog.querySelector(".trade-price-readout");
+  if (!points.length) {
+    readout.textContent = "Daily price history is unavailable for this trade.";
+    return;
+  }
+  host.hidden = false;
+  const theme = getComputedStyle(dialog);
+  const color = name => theme.getPropertyValue(name).trim();
+  const cash = new Intl.NumberFormat("en-IN", {style: "currency", currency: "INR"});
+  const percent = new Intl.NumberFormat("en-IN", {
+    style: "percent", signDisplay: "exceptZero", minimumFractionDigits: 2, maximumFractionDigits: 2,
+  });
+  const date = new Intl.DateTimeFormat("en-IN", {day: "numeric", month: "short", timeZone: "UTC"});
+  const show = point => {
+    const kind = trade.status === "CLOSED" && point.time === points.at(-1).time ? "Exit" : "Close";
+    const move = percent.format(point.value / trade.p_in - 1);
+    readout.textContent = `${date.format(point.time * 1000)} · ${kind} ${cash.format(point.value)} · ${move} vs entry`;
+  };
+  const chart = LightweightCharts.createChart(host, {
+    autoSize: true,
+    layout: {background: {color: color("--surface")}, textColor: color("--subtle"), fontSize: 10},
+    grid: {vertLines: {visible: false}, horzLines: {color: color("--border")}},
+    rightPriceScale: {borderVisible: false, scaleMargins: {top: 0.15, bottom: 0.15}},
+    timeScale: {borderVisible: false},
+    handleScroll: false,
+    handleScale: false,
+  });
+  const line = chart.addLineSeries({
+    color: color("--accent"), lineWidth: 2, priceLineVisible: false,
+    pointMarkersVisible: points.length === 1,
+    lastValueVisible: false,
+    autoscaleInfoProvider(original) {
+      const scale = original();
+      if (scale?.priceRange) {
+        scale.priceRange.minValue = Math.min(scale.priceRange.minValue, trade.p_in);
+        scale.priceRange.maxValue = Math.max(scale.priceRange.maxValue, trade.p_in);
+      }
+      return scale;
+    },
+  });
+  line.setData(points);
+  line.createPriceLine({price: trade.p_in, color: color("--subtle"), lineWidth: 1,
+                        lineStyle: LightweightCharts.LineStyle.Dashed, axisLabelVisible: true, title: "Entry"});
+  chart.timeScale().setVisibleLogicalRange({from: -0.7, to: points.length - 0.3});
+  show(points.at(-1));
+  chart.subscribeCrosshairMove(event => show(event.seriesData.get(line) || points.at(-1)));
+  dialog.addEventListener("close", () => chart.remove(), {once: true});
+}
+
 async function fetchTradeData(url) {
   const response = await fetch(url, {signal: AbortSignal.timeout(45000)});
   const result = await response.json();
@@ -27,14 +97,15 @@ function createSwingChartStudy(legend, getChart) {
     const {series, readings} = result.indicators;
     if (sessions) {
       series.forEach(({label, points}, i) => {
-        const color = colors[i % colors.length];
+        const color = result.strat === BREADTH_STRATEGY ? BREADTH_COLOR : colors[i % colors.length];
         const data = [];
         for (const [stamp, value] of points) {
           const time = sessions.get(swingSession(stamp));
           if (time !== undefined) data.push({time, value});
         }
         if (!data.length) return;
-        lines[i] ??= chart.addLineSeries({color, lineWidth:1, priceLineVisible:false, lastValueVisible:false});
+        if (lines[i]) lines[i].applyOptions({color});
+        else lines[i] = chart.addLineSeries({color, lineWidth:1, priceLineVisible:false, lastValueVisible:false});
         lines[i].setData(data);
         addLabel(`${label} ₹${data.at(-1).value}`, color);
       });

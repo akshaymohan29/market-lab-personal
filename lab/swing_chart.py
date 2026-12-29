@@ -4,6 +4,7 @@ import numpy as np
 import pandas as pd
 
 from .features import shift
+from .swing_breadth import NAME as BREADTH_NAME
 
 
 # Price overlays and the latest readings for inputs that use a different scale.
@@ -31,6 +32,7 @@ PRICE_SERIES = {
     "Earnings-style gap & go": (("50 SMA", "sma50"),),
     "VCP tightening break": (("Prior 10-day high", "vcp_high"),),
     "RS leader dip-buy": (("10 EMA", "ema10"),),
+    BREADTH_NAME: (("5 SMA", "sma5"),),
 }
 READINGS = {
     "52-week high + volume": (("Volume / prior 50-day avg", "volume_ratio", "×"),),
@@ -41,6 +43,8 @@ READINGS = {
     "Earnings-style gap & go": (("Opening gap", "gap", "%"), ("Volume / prior 50-day avg", "volume_ratio", "×")),
     "VCP tightening break": (("Volume / prior 50-day avg", "volume_ratio", "×"),),
     "RS leader dip-buy": (("63-day strength vs Nifty", "rs63", " pp"),),
+    BREADTH_NAME: (("Stocks above 5 SMA", "breadth_pct", "%"), ("RSI(2)", "rsi2", ""),
+                   ("ATR(14) / close", "atr_pct", "%"), ("63-day strength vs Nifty", "rs63", " pp")),
 }
 DERIVED = {
     "previous_high": lambda f: shift(f["h"]),
@@ -49,6 +53,7 @@ DERIVED = {
     "vcp_high": lambda f: shift(pd.Series(f["h"]).rolling(10).max().to_numpy()),
     "volume_ratio": lambda f: f["v"] / np.where(f["vavg"] > 0, f["vavg"], np.nan) if "v" in f else None,
     "bandwidth_pct": lambda f: f["bbw"] * 100,
+    "atr_pct": lambda f: 100 * f["atr"] / f["c"],
 }
 
 

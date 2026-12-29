@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Swing Lab</title>
 <script src="/radar-alerts.js"></script>
+<script src="/paper-performance.js?v=20261229"></script>
 <style>
 :root{--bg:#edf0f3;--card:#fff;--ink:#141a26;--muted:#6b7385;--line:#d9dee6;--up:#22a05a;--upbg:#e8f6ee;--down:#dc3f54;--downbg:#fdecef;--blue:#2563eb}
 html,body{margin:0;background:var(--bg);color:var(--ink);font:13px Inter,system-ui,sans-serif}
@@ -80,18 +81,128 @@ table.lb{width:100%;border-collapse:collapse;font-size:11.5px}
 .note{color:var(--muted);font-size:11px;margin-top:10px;line-height:1.5}
 .flash{animation:fl 1s}@keyframes fl{0%{background:#fff3b0}100%{background:transparent}}
 .tw{overflow-x:auto}
+#momentum{margin-top:12px}
+#momentum summary{cursor:pointer;font-weight:700}
+#momentum summary span{font-size:12px;color:var(--muted);font-weight:500}
+#momentum button{background:#2352a5;color:white;border:0;padding:7px 12px;border-radius:6px;cursor:pointer;font:inherit}
+#momentum button:disabled{opacity:.55}
+#momentum .badges{margin-top:12px}
+#momentum .tw{max-height:220px}
+#paper-status{line-height:1.6}
+#swing-breadth{margin-top:var(--ml-gap,12px);line-height:1.55}
+#swing-breadth summary{font-weight:700;cursor:pointer}
+#swing-breadth summary strong,.breadth-link,#swlb .breadth-board td:first-child,.row.breadth-radar .m b{color:#86198f}
+#swing-breadth,.row.breadth-radar{border-left:3px solid #a21caf}
+.breadth-link{font:inherit;text-decoration:underline;background:none;border:0;padding:0;cursor:pointer}
+#swing-breadth summary span{font-size:12px;font-weight:500;margin-left:6px}
+#swing-breadth .hrow{margin-top:10px;flex-wrap:wrap}
+#swing-breadth select{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);padding:4px;border-radius:6px;max-width:100%}
+#swing-breadth .tw{max-height:260px}
+#swing-breadth .cmp th{position:sticky;top:0;background:var(--card);z-index:1;font-family:Inter,system-ui,sans-serif}
+#swing-breadth .cmp th:first-child{z-index:2}
+#swing-breadth .cmp tbody tr:first-child td{background:var(--card)}
+#swing-breadth .cmp tbody tr.study-rule td{background:#fae8ff;font-weight:700}
+#swing-breadth tr.study-rule td:first-child{color:#86198f}
+#swing-breadth .cmp tr>:first-child{white-space:normal;min-width:112px;max-width:32vw;background:var(--card);font-family:Inter,system-ui,sans-serif}
+#breadth-status,#breadth-results{margin-top:6px}
+#opportunities{margin-top:12px;line-height:1.55}
+#opportunities .hrow{flex-wrap:wrap;gap:6px}
+#opp-controls:not([hidden]),#opp-setup:not([hidden]){display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+#opportunities button,#opportunities select{font:inherit;border:1px solid var(--line);border-radius:6px;padding:5px 9px;background:white;cursor:pointer}
+#opportunities #opp-start{background:#2352a5;color:white}
+#opportunities button:disabled{opacity:.55;cursor:default}
+#opp-plan{margin:6px 0}
+#opp-book .badges{margin:8px 0}
+#opportunities summary{cursor:pointer;font-weight:600;margin-top:6px}
+#opportunities .tw{max-height:230px}
+#opportunities .cmp tbody tr:first-child td{background:var(--card)}
+#opportunities .cmp thead th{position:sticky;top:0;background:var(--card);z-index:1;font-family:Inter,system-ui,sans-serif}
+#opportunities .cmp td:first-child{font-family:Inter,system-ui,sans-serif}
+#opportunities .cmp thead th:first-child{left:0;z-index:2}
+#opportunities .up{color:#087646}
+#opportunities .down{color:#bf2c42}
+#opportunities .money{font:650 12px var(--ml-number);white-space:nowrap}
+#opportunities .opp-breakdown{border-block:1px solid var(--line);padding:7px 0;display:flex;align-items:center;flex-wrap:wrap;gap:5px 18px}
+.opp-equation,.opp-split{display:flex;flex-wrap:wrap;align-items:baseline;gap:3px 8px;font-size:12px}
+.opp-split{gap:3px 16px}
+.opp-equation span,.opp-split span{display:inline-block}
+.opp-equation small{font-size:13px;color:var(--muted);margin-right:4px}
+#opp-book .note{margin-top:5px}
+#opp-rows{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));gap:8px;margin-top:8px}
+#opp-rows article{background:#f4f7fa;border-radius:7px;padding:9px 12px;overflow-wrap:anywhere}
+#opp-rows button{float:right}
+#opp-rows .opp-heading{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;margin-bottom:4px}
+#opp-rows .opp-heading strong{font-size:14px}
+#opp-rows .opp-heading .money{font-size:14px}
+#opp-rows .opp-share{font-weight:500;font-size:11px;color:#525e71}
+#opp-rows .opp-heading button{margin-left:auto;padding:2px 8px;font-size:12px}
+#opp-rows .opp-detail{border-top:1px solid var(--line);margin-top:6px;padding-top:5px;font-size:11.5px;color:#525e71}
+#opp-rows .opp-line{display:flex;gap:1px 14px;flex-wrap:wrap;font-size:12px}
+#opp-rows .opp-line span{display:inline-block}
+#opp-rows .opp-equation{margin-top:3px}
+#opp-days summary span,#opp-closed summary span{font-size:12px;font-weight:500;margin-left:6px}
+#opp-days .note{margin-top:3px}
+#opp-daily .day-pct{display:inline-block;min-width:8ch;text-align:right}
+@media(max-width:640px){
+  #opportunities .opp-breakdown{display:grid;gap:4px}
+  #opportunities .opp-breakdown .opp-equation{display:grid;grid-template-columns:1fr}
+  #opportunities .opp-breakdown .opp-equation span{display:flex;justify-content:space-between}
+  #opportunities .opp-breakdown small{display:none}
+  #opportunities .opp-split{border-top:1px dashed var(--line);padding-top:4px;justify-content:space-between}
+  #opp-days .cmp{font-size:11px}
+  #opp-days .cmp th,#opp-days .cmp td{padding:5px 3px}
+  #opp-days .cmp tr>:nth-child(2){display:none}
+  #opp-daily .day-pct{display:block}
+  #opp-rows .opp-share{order:1;flex-basis:100%}
+}
 @media (max-width:1200px){.prof{grid-template-columns:repeat(3,minmax(0,1fr))}.find{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:1000px){.grid,.g3{grid-template-columns:1fr}.prof{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+main{padding:var(--ml-section,12px) var(--ml-gutter) 24px}
+.top{align-items:center;gap:var(--ml-gap)}
+.top h1{font:750 var(--ml-title,26px)/1.12 "Barlow Condensed",Inter,system-ui,sans-serif}
+.top .sub{font-size:12px}
+.card{padding:var(--ml-panel);border-radius:var(--ml-radius)}
+.grid,.g3,.prof,.find{gap:var(--ml-gap);margin-top:var(--ml-gap)}
+.verdict,#momentum,#opportunities{margin-top:var(--ml-gap)}
+.sec{margin-top:calc(var(--ml-gap) + 4px)}
+.lb td,.cmp td,.cmp th,.lb th{padding:var(--ml-table-cell,5px 6px)}
+.tw{overscroll-behavior-inline:contain}
+.row .s,.row .m,.row .r,.badge{overflow-wrap:anywhere}
+#opp-controls,#opp-setup,#opp-controls select{max-width:100%}
+@media(max-width:640px){
+  .prof,.find{grid-template-columns:1fr}
+  .hrow,.mk{flex-wrap:wrap}
+  .row{grid-template-columns:minmax(0,1fr) auto}
+  .row .r{max-width:42vw;white-space:normal}
+  .badge{max-width:100%}
+  .sec{font-size:18px}
+  .top .sub{font-size:11.5px}
+  .tw tr>:first-child{position:sticky;left:0;background:#fff}
+  .tw .lb tr>:nth-child(2){position:sticky;left:28px;background:#fff;max-width:125px;white-space:normal}
+}
+
 </style>
+<link rel="stylesheet" href="/layout.css">
+<script src="/layout.js"></script>
 </head>
 <body>
 <main>
-  <div class="top">
+  <div class="top" data-layout-controls>
     <div><h1>SWING <span>LAB</span></h1>
       <div class="sub">Daily NSE stock simulations after modeled delivery costs. Click a stock to open its daily chart and simulated trades.</div></div>
     <div class="badges" id="badges"></div>
   </div>
   <div class="verdict" id="verdict">Loading…</div>
+  <details class="card" id="momentum">
+    <summary>Monthly momentum <span> · ₹1 lakh simulation · Test the ₹20,000 monthly goal</span></summary>
+    <p>Rank stocks by 6- and 12-month gains adjusted for volatility. Hold up to ten positive scores while the monthly Nifty check is above its 200-day average. No leverage or broker orders.</p>
+    <div id="momentum-result" aria-live="polite"></div>
+    <p id="paper-status"></p>
+    <button id="paper-start" type="button" hidden>Start ₹1 lakh paper account</button>
+    <button id="momentum-refresh" type="button">Refresh from cache</button>
+    <div class="note">Paper tracking starts in cash. Keep the server running for the after-close Radar scan. The first completed session of each month sets the list. Simulate exits at the following open and new entries one session later. Missing exits delay purchases. Missed monthly decisions are skipped.</div>
+  </details>
 
   <div class="grid">
     <div class="card">
@@ -110,8 +221,71 @@ table.lb{width:100%;border-collapse:collapse;font-size:11.5px}
     </div>
   </div>
 
+  <section id="opportunities" class="card">
+    <div class="hrow"><h3>Swing opportunities · Paper only</h3><div id="opp-controls" hidden>
+      <select aria-label="Paper account" id="opp-mode">
+        <option value="compound">₹3 lakh · Reinvest profits</option>
+        <option value="withdraw">₹1 lakh · Monthly withdrawals</option>
+      </select>
+      <div id="opp-setup">
+        <select aria-label="Paper allocation" id="opp-split"><option value="70">70 / 30</option><option value="50">50 / 50</option></select>
+        <button type="button" id="opp-start">Start paper test</button>
+      </div>
+    </div></div>
+    <div id="opp-plan"></div>
+    <div id="opp-status" class="muted" role="status">Waiting for the daily scan…</div>
+    <div id="opp-book"></div>
+    <div id="opp-rows"></div>
+    <details id="opp-days" hidden>
+      <summary>Daily performance <span id="opp-latest"></span></summary>
+      <div class="tw"><table class="cmp" aria-label="Daily paper performance">
+        <thead><tr><th>Session</th><th id="opp-value-label">Equity</th><th>Day’s change</th><th>Total P&amp;L</th></tr></thead>
+        <tbody id="opp-daily"></tbody>
+      </table></div>
+      <div id="opp-day-note" class="note"></div>
+    </details>
+    <details id="opp-closed" hidden>
+      <summary>Closed trades <span id="opp-realised"></span></summary>
+      <div class="tw"><table class="cmp" aria-label="Closed paper trades">
+        <thead><tr><th>Stock</th><th>Net P&amp;L</th><th>Before costs</th><th>Est. costs</th><th>Shares</th><th>Buy</th><th>Sell</th><th>Opened</th><th>Closed</th><th>Reason</th></tr></thead>
+        <tbody id="opp-exits"></tbody>
+      </table></div>
+    </details>
+    <details id="opp-months" hidden>
+      <summary>Monthly performance</summary>
+      <div class="tw"><table class="cmp">
+        <thead><tr><th>Month</th><th>Change</th><th>Return</th><th>Equity</th></tr></thead>
+        <tbody id="opp-history"></tbody>
+      </table></div>
+    </details>
+    <div class="note">20-day breakout · Volume ≥1.5× the previous 50-session average · Nifty above its 200-day average · Ranked by 63-session strength vs Nifty. Simulated next-open entry. Exit at the stop, 3× initial price risk or 20 sessions. Two stocks can mean large losses. No broker orders.</div>
+  </section>
+  <details class="card" id="swing-breadth">
+    <summary><strong>Market-wide dip in an uptrend</strong> · Research only <span id="breadth-brief" class="muted"></span></summary>
+    <div id="breadth-status" role="status">Waiting for the daily scan…</div>
+    <div id="breadth-picks"></div>
+    <div class="note">The screen looks for a sharp market dip while Nifty is above its 200-day average. Fewer than 10% of stocks must be above their five-day average. It ranks oversold stocks (two-day RSI below 10) by 63-session strength versus Nifty. Daily volatility must be 1.5–6% of the closing price.</div>
+    <div class="note">Simulated entry at the next open. The target is one average true range (ATR) above entry and the stop is two ATR below. Exit after ten sessions at the latest. Up to ten stocks. This watchlist places no orders.</div>
+    <div class="note">Stock charts replay each qualifying signal for that stock. The comparison below tests a portfolio with ten slots across the market.</div>
+    <div id="breadth-results">Loading historical comparison…</div>
+    <div id="breadth-comparison" hidden>
+      <div class="hrow">
+        <b>Historical check · 2011–15 and 2022</b>
+        <label>Compare exits <select id="breadth-mode">
+          <option value="Same ATR exits">Same ATR exits for all</option>
+          <option value="Chart exits">23 rules with chart exits</option>
+        </select></label>
+      </div>
+      <div class="note" id="breadth-method"></div>
+      <div class="tw"><table class="cmp" aria-label="Swing strategy comparison after estimated costs">
+        <thead><tr><th>Strategy</th><th>Win rate</th><th>Wins / closed</th><th>Combined return</th><th>Entry dates</th><th>Avg / trade</th><th>2011–14 return</th><th>2015 return</th><th>2022 return</th></tr></thead>
+        <tbody id="breadth-scores"></tbody>
+      </table></div>
+      <div class="note">Sorted by win rate after estimated costs. Combined return compounds the three separate tests, each starting with ₹10 lakh. It skips 2016–21. Account returns include open positions at the final close. Win rates count closed trades only.</div>
+    </div>
+  </details>
   <div class="sec">STOCKS IN RADAR <small>Unallocated stock simulations <span id="radt"></span></small><button id="radar-alerts" hidden>Radar alerts</button></div>
-  <div class="note">Setup-ready and historical stock lists show VCP. Bull flag and 20 EMA pullback appear in the simulations list after a confirmed daily signal. All three use the 3R / 40-session exit. The Nifty filter applies to VCP.</div>
+  <div class="note">Setup-ready and historical stock lists show VCP. The simulations list also includes Bull flag, 20 EMA pullback and Market-wide dip. Market-wide dip uses its ATR exit. The other three use 3R / 40 sessions.</div>
   <div class="note"><b>Choosing a swing strategy.</b> Open a row to see the rule that produced it. Use the strategy whose setup, market filter and exit match the trade you are studying. The live radar scores that rule on this stock after three closed trades, in average net R (1R is the initial amount at risk). The chart can also rank other rules. Small samples make rankings uncertain. Historical results are not trade recommendations.</div>
   <div class="g3">
     <div class="card"><div class="hrow"><div class="h">VCP setup ready · waiting for the trigger</div><span class="mono muted" id="nform"></span></div>
@@ -119,7 +293,7 @@ table.lb{width:100%;border-collapse:collapse;font-size:11.5px}
       <label class="sort">Distance to trigger (%) <select id="form-sort"><option value="asc">Low to high</option><option value="desc">High to low</option></select></label>
       <div class="list" id="form"></div></div>
     <div class="card"><div class="hrow"><div class="h">Triggered · open simulations</div><span class="mono muted" id="ntrig"></span></div>
-      <label class="sort">Simulation strategies <select id="radar-strategies"><option value="all">VCP, Bull flag and 20 EMA pullback</option><option value="vcp">VCP only</option></select></label>
+      <label class="sort">Simulation strategies <select id="radar-strategies"><option value="all">All Radar strategies</option><option value="VCP tightening break">VCP only</option><option value="Bull flag">Bull flag</option><option value="Pullback to 20 EMA">20 EMA pullback</option><option value="Market-wide dip in an uptrend">Market-wide dip in an uptrend</option></select></label>
       <div class="muted" style="font-size:11px;margin-top:2px">Open returns use the latest mark. Closed returns use the exit fill from the past 15 days. Sorting by return puts pending entries last.</div>
       <label class="sort">Net return (%) <select id="trig-sort"><option value="status">Signals first</option><option value="desc">High to low</option><option value="asc">Low to high</option></select></label>
       <div class="list" id="trig"></div></div>
@@ -146,7 +320,67 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"})[c]);
 const sg = v => v == null ? "–" : (v > 0 ? "+" : "") + v;
 const pct = v => v == null ? "–" : `${v}%`;
-const show = (sym, strat, exit, options) => window.labShow && window.labShow(sym, strat || "candidate", "1d", exit, options);
+const rupees = v => v.toLocaleString("en-IN", {style:"currency", currency:"INR", maximumFractionDigits:2});
+function showPaper(book, expected) {
+  $("paper-start").hidden = !!book;
+  if (!book) {
+    $("paper-status").textContent = "Optional forward test · Separate from the historical simulation. Saves simulated trades locally.";
+    return;
+  }
+  const positions = Object.entries(book.holdings).map(([s,q]) => s + " × " + q);
+  const pending = book.pending;
+  const fills = book.fills.slice(-10).reverse().map(f => esc(f.date + " · " + f.side + " " + f.symbol + " × " + f.qty + " @ " + rupees(f.price)));
+  $("paper-status").innerHTML = `<b>Paper account · ${esc(book.as_of)}</b> · ${rupees(book.equity)} including ${rupees(book.cash)} cash<br>
+    ${book.as_of !== expected ? '<strong class="down">Behind the expected session. Check downloads and refresh tracking.</strong><br>' : ""}
+    ${book.stale?.length ? '<strong class="down">Using older prices for ' + esc(book.stale.join(", ")) + '</strong><br>' : ""}
+    ${esc(positions.join(" · ") || "No holdings")}<br>
+    ${pending ? "Pending " + esc(pending.stage) + " phase · Target holdings " + esc(pending.symbols.join(", ") || "cash") : "Waiting for the next monthly decision."}
+    ${fills.length ? "<br>Latest simulated fills<br>" + fills.join("<br>") : ""}`;
+  $("paper-start").hidden = book.as_of === expected;
+  $("paper-start").textContent = "Refresh paper tracking";
+}
+async function momentumReport(start = false) {
+  const result = $("momentum-result");
+  $("paper-start").disabled = $("momentum-refresh").disabled = true;
+  result.textContent = "Reading completed daily candles…";
+  try {
+    const route = "/api/lab/momentum";
+    if (start) {
+      const saved = await (await fetch(route, {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"start-paper"})})).json();
+      if (saved.error) throw Error(saved.error);
+    }
+    const r = await (await fetch(route)).json();
+    if (r.error) throw Error(r.error);
+    const count = r.months.length - 1;
+    result.innerHTML = `<div class="badges">
+      <span class="badge">Reached ₹20,000 <b>${r.hits}/${count} full months</b></span>
+      <span class="badge">Reached 20% <b>${r.pct_hits}/${count}</b></span>
+      <span class="badge">Losing months <b>${r.losses}</b></span>
+      <span class="badge">Max drawdown <b class="down">${pct(r.drawdown)}</b></span></div>
+      <p>${esc(r.months[0].month)} through ${esc(r.as_of)} · Portfolio <b>${rupees(r.equity)}</b> · Nifty price index ${rupees(r.benchmark)}
+      ${r.as_of !== r.expected ? '<strong class="down"> · Stale Nifty data</strong>' : ""}</p>
+      <div class="tw"><table class="cmp"><thead><tr><th>Month</th><th>Net change</th><th>Return</th><th>Nifty</th></tr></thead><tbody>
+      ${r.months.slice().reverse().map((m,i) => `<tr><td>${esc(m.month)}${i ? "" : " · partial"}</td><td class="${m.pnl < 0 ? "down" : ""}">${rupees(m.pnl)}</td><td>${pct(m.pct)}</td><td>${pct(m.nifty)}</td></tr>`).join("")}
+      </tbody></table></div>
+      <div class="note">Historical replay · ${r.stocks} cached stocks · ${r.skipped.length} unreadable · ${r.carried} holding-days with carried prices · ${r.delayed} delayed sale attempts · ${r.skipped_buys} missing buys. Reinvests gains and includes open positions. The latest month is excluded from counts. Estimated costs of 0.322% plus ₹70.80 per round trip. Excludes dividends and personal taxes. Today's stock list can bias past returns. No guaranteed income.</div>`;
+    showPaper(r.paper, r.expected);
+  } catch (error) {
+    result.textContent = error.message;
+  } finally {
+    $("paper-start").disabled = $("momentum-refresh").disabled = false;
+  }
+}
+$("momentum").ontoggle = () => { if ($("momentum").open && !$("momentum-refresh").disabled) momentumReport(); };
+$("momentum-refresh").onclick = () => momentumReport();
+$("paper-start").onclick = () => momentumReport(true);
+const BREADTH_NAME = "Market-wide dip in an uptrend";
+const show = (sym, strat = "candidate", exit, options) => {
+  if (window.labShow) return window.labShow(sym, strat, "1d", exit, options);
+  const query = new URLSearchParams({chart:sym, tf:"1d", strategy:strat});
+  if (exit) query.set("exit", exit);
+  if (options?.leaderboard) query.set("leaderboard", "1");
+  location.href = "/?" + query;
+};
 let SWD = null, SWC = null, SWH = null, PREV = "";
 if (window.marketLabRadar) {
   $("radar-alerts").hidden = false;
@@ -158,7 +392,7 @@ async function load() {
   if (SWD.error) { $("verdict").textContent = SWD.error; return; }
   window.marketLabRadar?.consume(SWD.live, SWD.radar_context);
   const c = SWD.candidate, m = c.metrics;
-  $("badges").innerHTML = [["Stocks", SWD.stocks], ["Closed strategy outcomes", SWD.trades.toLocaleString("en-IN")], ["Strategies tested", SWD.strategies_tested]]
+  $("badges").innerHTML = [["Stocks", SWD.stocks], ["Closed strategy outcomes", SWD.trades.toLocaleString("en-IN")], ["Chart strategies", SWD.list?.length || SWD.strategies_tested]]
     .map(([k, v]) => `<span class="badge">${k} <b>${v}</b></span>`).join("");
   $("verdict").textContent = `The swing portfolio returned ${pct(m["CAGR%"])} annualized after modeled costs, with a ${pct(m["maxDD%"])} maximum drawdown and ${c.trades.toLocaleString("en-IN")} closed trades. The historical universe uses the cached stock list, which introduces survivorship bias. In the upstream author's separate point-in-time study, the swing system underperformed the equal-weight comparison.`;
   $("swcost").textContent = SWD.cost_pct; $("swname").textContent = c.label;
@@ -186,7 +420,7 @@ function sortedPercent(rows, field, direction) {
 }
 
 function radarRow(x, body) {
-  return `<button type="button" class="row${x.status === "SIGNAL" ? " live" : ""}" data-s="${esc(x.sym)}" data-strategy="${esc(x.strategy)}" data-exit="${esc(x.exit)}">${body}</button>`;
+  return `<button type="button" class="row${x.status === "SIGNAL" ? " live" : ""}${x.strategy === BREADTH_NAME ? " breadth-radar" : ""}" data-s="${esc(x.sym)}" data-strategy="${esc(x.strategy)}" data-exit="${esc(x.exit)}">${body}</button>`;
 }
 
 function ruleScore(x) {
@@ -197,7 +431,240 @@ function ruleScore(x) {
     (badges ? `<span class="warnings">${badges}</span>` : "");
 }
 
+const paperAmount = paise => paise == null ? "—" : rupees(paise / 100);
+const paperDate = iso => new Date(iso + "T00:00:00Z").toLocaleDateString("en-GB",
+  {day:"numeric", month:"short", year:"numeric", timeZone:"UTC"});
+function paperGain(paise) {
+  if (paise == null) return "—";
+  const color = paise > 0 ? "up" : paise < 0 ? "down" : "";
+  return `<b class="money ${color}">${paise > 0 ? "+" : ""}${paperAmount(paise)}</b>`;
+}
+function paperDayChange({change, changePct}) {
+  const amount = paperGain(change);
+  if (change == null) return amount;
+  const percent = changePct == null ? "—" : `${changePct > 0 ? "+" : ""}${changePct.toFixed(2)}%`;
+  const color = change > 0 ? "up" : change < 0 ? "down" : "";
+  return `${amount} <b class="money day-pct ${color}" title="Change from the previous trading session">(${percent})</b>`;
+}
+function paperEquation(result) {
+  return `<div class="opp-equation">
+    <span>Before costs ${paperGain(result.gross)}</span>
+    <span><small>−</small> Est. costs <b class="money">${paperAmount(result.cost)}</b></span>
+    <span><small>=</small> Net P&amp;L ${paperGain(result.net)}</span>
+  </div>`;
+}
+function paperPosition(trade) {
+  const p = trade.position;
+  const move = (p.mark / p.entry - 1) * 100;
+  return `<article>
+    <div class="opp-heading"><strong>${esc(p.sym)}</strong> ${paperGain(trade.net)}
+      ${trade.share == null ? "" : `<span class="opp-share">${trade.share.toFixed(1)}% of net ${trade.net < 0 ? "loss" : "profit"}</span>`}
+      <button type="button" data-symbol="${esc(p.sym)}">Chart</button></div>
+    <div class="opp-line"><span>${p.qty} shares</span><span>Buy ${rupees(p.entry)} → Close ${rupees(p.mark)} (${sg(move.toFixed(2))}%)</span></div>
+    <div class="opp-line"><span>Invested ${paperAmount(trade.invested)}</span><span>Value ${paperAmount(trade.value)}</span></div>
+    ${paperEquation(trade)}
+    <div class="opp-detail">
+      Signal ${paperDate(p.date)} · Open since ${paperDate(p.opened)} · ${p.age} / 20 sessions<br>
+      ${esc(p.sector || "Unclassified")} · RS +${p.rs.toFixed(1)} pp · Volume ${p.volume.toFixed(1)}×<br>
+      Stop ${rupees(p.stop)} · Target ${rupees(p.target)} · Price risk ${rupees(p.qty*(p.entry-p.stop))} before costs and gaps
+    </div>
+  </article>`;
+}
+function paperHistory(book, result, compound) {
+  const latest = result.daily[0];
+  $("opp-days").hidden = false;
+  $("opp-value-label").textContent = compound ? "Equity" : "Value incl. withdrawals";
+  $("opp-latest").innerHTML = latest ? `${paperDate(latest.date)} ${paperDayChange(latest)}` : "";
+  $("opp-daily").innerHTML = result.daily.map(row => `<tr><td>${paperDate(row.date)}</td>
+    <td>${paperAmount(row.value)}</td><td>${paperDayChange(row)}</td><td>${paperGain(row.net)}</td></tr>`).join("");
+  const notes = [];
+  if (!latest) notes.push("Restart the Market Lab server once to load daily history.");
+  else if (result.daily.length === 1) notes.push("Daily changes start after the first tracked close.");
+  if (book.reconstructed_through) notes.push(`Earlier values were reconstructed from saved trades and daily closes through ${paperDate(book.reconstructed_through)}.`);
+  if (result.daily.some(row => row.value == null)) notes.push("A dash marks a missing close or a change that could not be calculated.");
+  if (!compound) notes.push("Totals include monthly withdrawals.");
+  $("opp-day-note").textContent = notes.join(" ");
+  $("opp-closed").hidden = !result.closed.length;
+  $("opp-realised").innerHTML = `${result.closed.length} · Realised ${paperGain(result.realised)}`;
+  $("opp-exits").innerHTML = result.closed.map(t => {
+    const p = t.position;
+    return `<tr><td>${esc(p.sym)}</td><td>${paperGain(t.net)}</td><td>${paperGain(t.gross)}</td>
+      <td>${paperAmount(t.cost)}</td><td>${p.qty}</td><td>${rupees(p.entry)}</td><td>${rupees(p.exit)}</td>
+      <td>${paperDate(p.opened)}</td><td>${paperDate(p.closed)}</td><td>${esc(p.reason)}</td></tr>`;
+  }).join("");
+}
+function opportunities() {
+  const scan = SWD?.live?.opportunities;
+  const compound = $("opp-mode").value === "compound";
+  const state = compound ? scan?.compound : scan, book = state?.book;
+  const expected = SWD?.radar_context?.expected_daily;
+  const stale = scan?.session !== expected;
+  $("opp-controls").hidden = !scan?.compound;
+  $("opp-setup").hidden = !!book || !!state?.error || stale || !scan?.scanned;
+  $("opp-days").hidden = $("opp-closed").hidden = $("opp-months").hidden = true;
+  $("opp-plan").replaceChildren();
+  $("opp-rows").replaceChildren();
+  $("opp-book").replaceChildren();
+  if (scan && !scan.compound) {
+    $("opp-status").textContent = "Restart Market Lab and refresh this page to use the new paper accounts.";
+    return;
+  }
+  if (!scan || state.error || (!book && (stale || !scan.scanned))) {
+    $("opp-status").textContent = state?.error || "Waiting for a completed scan. Radar normally runs around 4 PM IST on trading days. Check Data & Downloads if delayed.";
+    return;
+  }
+  const split = book?.split ?? Number($("opp-split").value);
+  const initial = book?.initial ?? state.initial;
+  const rule = compound ? "New trades use current equity and available cash. No withdrawals."
+                        : "Withdraw realised surplus monthly. Budgets stay capped at the starting capital.";
+  const allocation = book ? `${stale ? "Last saved account" : "Paper tracking active"} · ${split}/${100-split} · Started with ${rupees(initial)} on ${paperDate(book.started)}`
+    : `Starting budgets ${rupees(initial*split/100)} and ${rupees(initial*(100-split)/100)}. Split locks at start.`;
+  $("opp-plan").innerHTML = `<b>Relative strength + volume breakout</b> · ${allocation}<br>${rule}`;
+  const result = book && paperPerformance(book, initial);
+  const positions = result?.open || [];
+  const reference = book && !positions.length && !book.pending.length && scan.rows.length > 0;
+  const rows = stale ? [] : !book || reference ? scan.rows.slice(0, 2) : book.pending;
+  let status;
+  if (reference) {
+    status = "0 queued · Waiting for the next close. Radar scans around 4 PM IST on trading days.";
+    if (book.started === scan.session) status += " If you start after the market opens, the simulator skips that opening price.";
+  } else if (rows.length) {
+    status = book ? `${rows.length} queued · Simulated opening fills update after the next close.`
+                  : "Shortlist preview · If you start during trading hours, the first decision waits for the next close.";
+  } else if (positions.length === 2) {
+    status = "Both positions are occupied.";
+  } else {
+    status = !SWD.live.mkt_up ? "Market filter off" : scan.qualified ? "No new orders queued" : "No qualifying stocks";
+  }
+  $("opp-status").textContent = stale
+    ? `Saved close ${book.as_of} · Waiting for the ${expected || "next"} scan. Prices may have changed.`
+    : `Close ${scan.session} · ${scan.scanned} scanned · ${scan.qualified} qualified · ${status}`;
+  $("opp-rows").innerHTML = positions.map(paperPosition).join("") + rows.map((p,i) => {
+    if (reference) return `<article><button type="button" data-symbol="${esc(p.sym)}">Chart</button>
+      <b>${esc(p.sym)}</b> · Reference only · No order<br>
+      Close ${rupees(p.close)} · RS +${p.rs.toFixed(1)} pp · Volume ${p.volume.toFixed(1)}×</article>`;
+    const entry = p.close, risk = entry-p.stop;
+    const budget = p.budget ?? initial*(i ? 100-split : split)/100;
+    const qty = Math.max(0,Math.floor((budget-70.7974)/(entry*1.003222452)));
+    return `<article><button type="button" data-symbol="${esc(p.sym)}">Chart</button>
+      <b>${esc(p.sym)}</b> · Signal ${esc(p.date)}<br>
+      ${esc(p.sector || "Unclassified")} · RS +${p.rs.toFixed(1)} pp · Volume ${p.volume.toFixed(1)}×<br>
+      Reference close ${rupees(entry)} · Est. ${qty} shares<br>
+      Stop ${rupees(p.stop)} · Target ${rupees(entry+3*risk)}<br>
+      Price risk ${rupees(qty*risk)} before costs and gaps · ${rupees(budget)} budget</article>`;
+  }).join("");
+  $("opp-rows").querySelectorAll("button").forEach(b => {
+    b.onclick = () => window.openChart(b.dataset.symbol,"1d");
+    b.hidden = !window.openChart;
+  });
+  if (book) {
+    const net = result.net / 100;
+    const metrics = [["Equity", rupees(book.equity)], ["Cash", rupees(book.cash)],
+      [compound ? "Net change" : "Change incl. withdrawals", rupees(net)],
+      ["Return", pct((net*100/initial).toFixed(2))],
+      compound ? ["Max drawdown", pct((100*book.max_drawdown).toFixed(2))] : ["Withdrawn", rupees(book.withdrawn)]];
+    $("opp-book").innerHTML = `<div class="badges">${metrics.map(([label,v]) => `<span class="badge">${label} <b>${v}</b></span>`).join("")}</div>
+      <div class="opp-breakdown">
+        <strong>Profit breakdown</strong>
+        ${result.reconciled ? paperEquation(result) : '<span class="down">Trade totals do not match the saved balance. Check the paper account.</span>'}
+        <div class="opp-split"><span>Open (unrealised) ${paperGain(result.unrealised)}</span><span>Closed (realised) ${paperGain(result.realised)}</span></div>
+      </div>
+      <div class="note">Open gains and losses can change until you exit. The simulator deducts estimated buy and sell costs once at entry. Skipped entries ${book.skipped}.</div>`;
+    paperHistory(book, result, compound);
+    if (compound) {
+      const months = Object.entries(book.monthly).sort(([a],[b]) => a.localeCompare(b));
+      $("opp-history").innerHTML = months.map(([month, equity], i) => {
+        const start = i ? months[i-1][1] : initial, delta = equity-start;
+        return `<tr><td>${esc(month)}${i === months.length-1 ? " · to date" : ""}</td>
+          <td class="${delta < 0 ? "down" : ""}">${rupees(delta)}</td>
+          <td>${pct((delta*100/start).toFixed(2))}</td><td>${rupees(equity)}</td></tr>`;
+      }).reverse().join("");
+      $("opp-months").hidden = false;
+    }
+  }
+}
+$("opp-mode").onchange = opportunities;
+$("opp-split").onchange = opportunities;
+$("opp-start").onclick = async () => {
+  const scan = SWD.live.opportunities;
+  const mode = $("opp-mode").value;
+  $("opp-start").disabled = $("opp-mode").disabled = $("opp-split").disabled = true;
+  try {
+    const res = await fetch("/api/lab/opportunities", {method:"POST", headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({action:"start-paper",mode,session:scan.session,split:Number($("opp-split").value)})});
+    const value = await res.json();
+    const state = mode === "compound" ? value.compound : value;
+    if (!res.ok || !state?.book) throw Error(state?.error || value.error || "Paper tracking unavailable.");
+    SWD.live.opportunities = value;
+    opportunities();
+  } catch (e) { $("opp-status").textContent = e.message; }
+  finally { $("opp-start").disabled = $("opp-mode").disabled = $("opp-split").disabled = false; }
+};
+
+let breadthStudy;
+function breadthStatus() {
+  const live = SWD?.live?.breadth, context = SWD?.radar_context;
+  const scan = live || breadthStudy?.snapshot;
+  const picks = $("breadth-picks");
+  picks.innerHTML = "";
+  let detail = "";
+  let status = "Waiting for a full daily scan";
+  if (context?.mode === "watched") status = "Paused in watched stocks mode";
+  else if (scan) {
+    const current = scan.session === context?.expected_daily && context?.mode === "all";
+    const stamp = (live && current ? "" : "Saved scan · ") + paperDate(scan.session);
+    const fraction = scan.count ? (100 * scan.above / scan.count).toFixed(1) + "%" : "—";
+    const state = !scan.ready ? "Needs at least 200 stocks in a full scan" :
+      !current ? "Waiting for the next scan" : !scan.up ? "Nifty trend filter closed" :
+      !scan.enabled ? "No market-wide dip" : scan.qualifying + " stocks qualify";
+    status = stamp + " · " + state;
+    if (scan.ready) detail = " · " + scan.above + "/" + scan.count + " (" + fraction + ") above five-day average";
+    if (live && current && scan.ready && scan.enabled && scan.rows?.length) {
+      picks.innerHTML = `<div class="tw"><table class="cmp" aria-label="Research watchlist">
+        <thead><tr><th>Watchlist</th><th>Close</th><th>RSI (2)</th><th>ATR (14)</th><th>Strength vs Nifty</th></tr></thead>
+        <tbody>${scan.rows.map(x => `<tr><td><button type="button" class="breadth-link" data-s="${esc(x.symbol)}" aria-label="Open ${esc(x.symbol)} chart">${esc(x.symbol)}</button></td><td>${rupees(x.close)}</td>
+          <td>${x.rsi.toFixed(1)}</td><td>${rupees(x.atr)}</td><td>${sg(x.rs.toFixed(1))} pp</td></tr>`).join("")}</tbody>
+      </table></div>`;
+    }
+  }
+  $("breadth-brief").textContent = status;
+  $("breadth-status").textContent = detail ? "Market breadth" + detail : "";
+}
+$("breadth-picks").onclick = event => {
+  const button = event.target.closest("button[data-s]");
+  if (button) show(button.dataset.s, BREADTH_NAME, SWD?.default_exits?.[BREADTH_NAME]);
+};
+
+function breadthComparison() {
+  if (!breadthStudy) return;
+  const {name, rows, overall} = breadthStudy;
+  const rule = rows.find(x => x.rule === name);
+  const mode = $("breadth-mode").value;
+  const scores = rows.filter(x => x.rule === name || x.mode === mode).sort((a,b) => b.win_pct - a.win_pct);
+  const higher = rows.filter(x => x.mode === "Chart exits" && x.linked_return_pct > rule.linked_return_pct).length;
+  const signed = x => x == null ? "—" : (x > 0 ? "+" : "") + x.toFixed(2) + "%";
+  $("breadth-results").innerHTML = `<b>${rule.wins}/${rule.trades} wins (${rule.win_pct.toFixed(1)}%) on just ${rule.dates} entry dates</b> in the historical check.
+    The 2015 simulation returned <b class="down">${signed(rule.extra)}</b>. With their usual chart exits, ${higher} existing rules earned more overall. A 70% future win rate is unproven.
+    <div class="note">Including development periods · ${overall.wins}/${overall.trades} wins (${overall.win_pct.toFixed(1)}%) on ${overall.dates} dates · Average win ${signed(overall.avg_gain)} · Average loss ${signed(overall.avg_loss)} · Worst trade ${signed(overall.worst)}</div>`;
+  $("breadth-method").textContent = mode === "Chart exits"
+    ? "The 23 existing rules use their own stops, a target of 3× risk and up to 40 sessions. The new rule keeps its ATR exits."
+    : "All rules use the same volatility range, 1 ATR target, 2 ATR stop and ten-session limit.";
+  $("breadth-scores").innerHTML = scores.map(x => `<tr class="${x.rule === name ? "study-rule" : ""}">
+    <td>${esc(x.rule)}</td><td>${x.win_pct == null ? "—" : x.win_pct.toFixed(1)+"%"}</td><td>${x.wins} / ${x.trades}</td>
+    <td>${signed(x.linked_return_pct)}</td><td>${x.dates}</td><td>${signed(x.avg_net)}</td><td>${signed(x.early)}</td><td>${signed(x.extra)}</td><td>${signed(x.bridge)}</td></tr>`).join("");
+  $("breadth-comparison").hidden = false;
+}
+$("breadth-mode").onchange = breadthComparison;
+if (location.hash === "#swing-breadth") $("swing-breadth").open = true;
+fetch("/swing-study.json", {cache:"no-store"}).then(r => r.json()).then(data => {
+  breadthStudy = data;
+  breadthComparison();
+  breadthStatus();
+}).catch(() => { $("breadth-results").textContent = "Historical comparison unavailable."; });
+
 function radar() {
+  breadthStatus();
+  opportunities();
   const L = SWD.live;
   if (!L) { $("swmk").innerHTML = '<div class="empty">Scanning the universe…</div>'; return; }
   $("swmk").innerHTML = `<div class="mk ${L.mkt_up ? "on" : "off"}"><span class="d"></span><span><b>${L.mkt_up ? "New VCP entries eligible" : "New VCP entries disabled"} · ${esc(L.session)}</b><br>Nifty ${L.nifty.toLocaleString("en-IN")} vs 200-DMA ${L.nifty_200.toLocaleString("en-IN")} (${sg(+((L.nifty / L.nifty_200 - 1) * 100).toFixed(1))}%)</span></div>`;
@@ -211,7 +678,8 @@ function radar() {
     ${ruleScore(x)}<span class="dist"><i style="width:${Math.max(4, 100 - x.dist_pct / maxd * 100)}%"></i></span>`)).join("")
     || '<div class="empty">No stock meets the setup rules.</div>';
   const tm = t => new Date(t * 1000).toLocaleDateString("en-IN", {timeZone: "Asia/Kolkata", day: "2-digit", month: "short"});
-  const visible = rows => rows.filter(x => $("radar-strategies").value === "all" || x.strategy === SWD.candidate.strat);
+  const strategy = $("radar-strategies").value;
+  const visible = rows => rows.filter(x => strategy === "all" || x.strategy === strategy);
   const signals = visible(L.signals), opens = visible(L.open), recent = visible(L.recent || []);
   const trades = [...signals, ...opens, ...recent];
   $("trig").innerHTML = sortedPercent(trades, "pct", $("trig-sort").value).map(x => {
@@ -269,8 +737,16 @@ function board() {
   $("swlb").innerHTML = `<thead><tr><th>Strategy</th><th>Selected exit</th><th>Closed trades</th><th>Win %</th><th>Avg hold</th><th>Net / trade</th><th>Training excess</th><th>Holdout excess</th><th>Years</th></tr></thead><tbody>` +
     rows.map(r => `<tr data-s="${esc(r.k)}" data-exit="${esc(r.exit)}"><td>${esc(r.k)}</td><td>${esc(r.exit_name)}</td><td>${r.n.toLocaleString("en-IN")}</td><td>${r.win}</td><td>${r.days}d</td>
       <td class="${r.net >= 0 ? "up" : "down"}">${sg(r.net)}%</td><td title="${r.IS_n} training trades">${bb(r.IS_exc)}</td><td title="${r.OOS_n} holdout trades">${bb(r.OOS_exc)}</td>
-      <td><span class="yb">${Object.entries(r.years).map(([y, v]) => `<i title="${y}: ${sg(v)}% a trade" style="background:${v >= 0 ? "var(--up)" : "var(--down)"};opacity:${.35 + Math.min(.65, Math.abs(v) / 4)}"></i>`).join("")}</span></td></tr>`).join("") + "</tbody>";
-  $("swlb").querySelectorAll("tbody tr").forEach(tr => tr.onclick = () => show("RELIANCE", tr.dataset.s, tr.dataset.exit, {leaderboard:true}));
+      <td><span class="yb">${Object.entries(r.years).map(([y, v]) => `<i title="${y}: ${sg(v)}% a trade" style="background:${v >= 0 ? "var(--up)" : "var(--down)"};opacity:${.35 + Math.min(.65, Math.abs(v) / 4)}"></i>`).join("")}</span></td></tr>`).join("") +
+    `<tr class="breadth-board"><td>${BREADTH_NAME}</td><td>1 ATR target or 10 sessions</td><td colspan="7"><button type="button" class="breadth-link" id="breadth-chart">Open Reliance chart</button> · <button type="button" class="breadth-link" id="breadth-compare-link">Compare all 24 strategies</button></td></tr></tbody>`;
+  $("swlb").querySelectorAll("tbody tr[data-s]").forEach(tr => tr.onclick = () => show("RELIANCE", tr.dataset.s, tr.dataset.exit, {leaderboard:true}));
+  $("breadth-chart").onclick = () => show("RELIANCE", BREADTH_NAME, SWD.default_exits?.[BREADTH_NAME]);
+  $("breadth-compare-link").onclick = () => {
+    const panel = $("swing-breadth");
+    panel.open = true;
+    panel.scrollIntoView({block:"start"});
+    panel.querySelector("summary").focus({preventScroll:true});
+  };
   $("boardnote").textContent = `Excess return uses the equal-weight universe from the close before entry through the exit close. Training uses trades closed before ${SWD.holdout_start}. Holdout uses trades entered on or after that date. Click a row to see the selected exit on the Reliance chart.`;
 }
 
@@ -315,8 +791,9 @@ load();
 setInterval(async () => {
   try { const s = await (await fetch("/api/lab/swing")).json(); if (!SWD || s.error) return;
     window.marketLabRadar?.consume(s.live, s.radar_context);
-    if (!s.live) return;
-    const key = JSON.stringify(s.live); if (key !== PREV) { const first = !PREV; PREV = key; SWD.live = s.live; radar();
+    SWD.radar_context = s.radar_context;
+    if (!s.live) { SWD.live = null; PREV = ""; breadthStatus(); return; }
+    const key = JSON.stringify([s.live,s.radar_context?.expected_daily,s.radar_context?.mode]); if (key !== PREV) { const first = !PREV; PREV = key; SWD.live = s.live; radar();
       if (!first) document.querySelectorAll(".list").forEach(l => { l.classList.add("flash"); setTimeout(() => l.classList.remove("flash"), 1000); }); } } catch (e) {}
 }, 30000);
 </script>

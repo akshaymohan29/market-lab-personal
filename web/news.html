@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>News Picker · Market Lab</title>
+  <link rel="stylesheet" href="/news.css?v=2">
+  <script src="/news.js?v=2" defer></script>
+<link rel="stylesheet" href="/layout.css">
+<script src="/layout.js"></script>
+</head>
+<body>
+  <nav class="ml-nav" aria-label="Market Lab" data-layout-controls>
+    <a class="ml-brand" href="/">
+      <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+        <path d="M5 6v15m7-19v16m7-14v16"/><path d="M3 9h4v8H3zm7-4h4v7h-4zm7 3h4v8h-4z" fill="#0f172a"/>
+      </svg>Market Lab
+    </a>
+    <a href="/">Dashboard</a>
+    <a href="/news.html" aria-current="page">News Picker</a>
+    <a href="/portfolio.html">Portfolio</a>
+  </nav>
+  <main class="wrap">
+    <header>
+      <div>
+        <div class="kicker">NSE &nbsp; / &nbsp; Daily watchlist</div>
+        <h1>News Picker</h1>
+        <p>Up to three stocks with a specific NSE disclosure, positive financial sentiment and a strong recent trend.</p>
+      </div>
+      <div class="schedule">
+        <label for="edition">Scan time · IST</label>
+        <select id="edition" disabled><option>Loading scans…</option></select>
+        <p id="next"></p>
+      </div>
+    </header>
+    <p id="warning" role="alert" hidden></p>
+    <div id="loading" role="status">Reading the latest scan…</div>
+    <div id="results" hidden>
+      <div class="layout">
+        <div class="review">
+          <section class="panel picks">
+            <div class="toolbar">
+              <h2 id="heading">Shortlist</h2>
+              <span id="count" aria-live="polite"></span>
+            </div>
+            <div class="line headings" id="headings"><span>Stock</span><span>Company disclosure</span><span>Last close</span></div>
+            <div id="list"></div>
+            <p id="empty" hidden></p>
+          </section>
+          <section class="panel audit" id="audit">
+            <h2>Why stocks were excluded</h2>
+            <p id="summary"></p>
+            <div id="reasons"></div>
+          </section>
+          <section class="panel audit">
+            <h2>Five-session results</h2>
+            <p id="forward"></p>
+            <p>Each filing counts once. The comparison runs from the next session’s open to the fifth close, before costs. Missing sessions stay pending.</p>
+          </section>
+          <details class="panel methodology">
+            <summary>How the shortlist works</summary>
+            <p><b>Evidence.</b> A filing from the last 24 hours must describe a specific event such as a quantified order, production start, earnings result, approved buyback or drug approval. Broad market moves, analyst opinions and generic filing categories cannot qualify alone.</p>
+            <p><b>Sentiment.</b> FinBERT must score the filing text at least 0.80 positive. A negative score of 0.65 or higher or an adverse event in any matched report over 36 hours rules the company out. Repeated stories add no points. Scores describe wording, not the probability of a price rise.</p>
+            <p><b>Market checks.</b> Nifty must be above its 50-session average. Stocks must outperform Nifty over 20 sessions, close above their 20-session average by less than 10%, and move less than 5% in either direction in the last session. Both last turnover and typical 20-session traded value must reach ₹10 crore.</p>
+            <p><b>Timing.</b> If the latest close followed the filing, the day must finish positive with at least 1.2 times average volume. Otherwise the trend predates the news. Check the next completed session for a reaction.</p>
+            <p>Survivors rank by 20-session outperformance, then sentiment. The rules can leave the list empty. These thresholds are research choices and have no established return record. Check each filing for context and risk.</p>
+          </details>
+        </div>
+        <aside>
+          <section class="panel context">
+            <h2>Market updates</h2>
+            <div id="market"></div>
+          </section>
+          <section class="panel sources">
+            <h2>Scan coverage</h2>
+            <p id="reviewed"></p>
+            <div id="feeds"></div>
+            <p id="price-file"></p>
+          </section>
+        </aside>
+      </div>
+    </div>
+  </main>
+</body>
+</html>

@@ -248,15 +248,18 @@ def entry_risk(entry, stop):
 
 
 EXIT_SESSION_LIMITS = {"rr2_20": 20, "rr3_40": 40, "time5": 5, "time10": 10, "mr5": 10, "trail3": 120, "ema20": 120}
+EXIT_TARGET_R = {"rr2_20": 2, "rr3_40": 3}
 
 
-def follow(f, ie, stop, mode, *, details=False, entry_price=None):
+def follow(f, ie, stop, mode, *, details=False, entry_price=None, target=None):
     """Return (day, price), optionally appending the exit reason or 'open' for a final mark."""
     o, h, l, c = f["o"], f["h"], f["l"], f["c"]
     e = o[ie] if entry_price is None else entry_price
     r = e - stop
     n = f["n"]
-    tgt = {"rr2_20": e + 2 * r, "rr3_40": e + 3 * r}.get(mode)
+    tgt = target
+    if tgt is None and mode in EXIT_TARGET_R:
+        tgt = e + EXIT_TARGET_R[mode] * r
     maxd = EXIT_SESSION_LIMITS[mode]
     st, peak = stop, e
     for j in range(ie, min(n, ie + maxd)):
@@ -289,6 +292,27 @@ def follow(f, ie, stop, mode, *, details=False, entry_price=None):
         px = c[j]
         reason = "time" if j - ie + 1 == maxd else "open"
     return (j, px, reason) if details else (j, px)
+
+
+def replay(f, strat, exit_mode, market_only):
+    """Yield one position at a time, including a pending signal on the latest close."""
+    busy = -1
+    for i, stop in entry_candidates(f, strat, market_only=market_only):
+        ie = i + 1
+        if ie <= busy:
+            continue
+        pending = ie == f["n"]
+        entry = f["c"][i] if pending else f["o"][ie]
+        risk = entry_risk(entry, stop)
+        if risk is None:
+            continue
+        if pending:
+            yield i, stop, entry, risk, i, entry, "signal"
+            break
+        busy, px, reason = follow(f, ie, stop, exit_mode, details=True)
+        yield i, stop, entry, risk, busy, px, reason
+        if reason == "open":
+            break
 
 
 def run_symbol(sym, nifty, start=260):

@@ -28,6 +28,7 @@ from sx import news as N
 from sx import smc
 from sx import universe as U
 from lab import bars as B
+from lab import momentum, opportunities, stock_bookmarks
 from lab import live as LV
 from lab import swing_live as SW
 from lab import research as RS
@@ -486,6 +487,10 @@ class Handler(SimpleHTTPRequestHandler):
         u = urlparse(self.path)
         q = {k: v[0] for k, v in parse_qs(u.query).items()}
         try:
+            if u.path == "/api/stock-bookmarks":
+                if not self.local_request():
+                    return self.send_json({"error": "Open Bookmarks from the local dashboard."}, 403)
+                return self.send_json(stock_bookmarks.saved())
             if u.path in ("/api/portfolio/bookmarks", "/api/portfolio/alerts"):
                 if not self.local_request():
                     return self.send_json({"error": "Open your portfolio from the local dashboard."}, 403)
@@ -526,6 +531,10 @@ class Handler(SimpleHTTPRequestHandler):
                     return self.send_json({"error": "invalid stock symbol"}, 400)
                 return self.send_json(RS.report(sym, fresh=q.get("fresh") == "1"))
             # Strategy Lab
+            if u.path == "/api/lab/momentum":
+                if not self.local_request():
+                    return self.send_json({"error": "Open Swing Lab on the local dashboard."}, 403)
+                return self.send_json(momentum.report())
             if u.path == "/api/lab/trades":
                 sym = q.get("sym", "NIFTY").upper()
                 if not B.valid_symbol(sym):
@@ -538,7 +547,7 @@ class Handler(SimpleHTTPRequestHandler):
                     return self.send_json({"trades": [], "note": "Index: the intraday system runs on the 5m chart."})
             if u.path == "/api/lab/swing":
                 if q.get("catalog") == "1":
-                    return self.send_json({"list": list(SW.S.STRATS), "exits": SW.EXIT_NAMES})
+                    return self.send_json(SW.catalog())
                 return self.send_json(SW.summary())
             if u.path == "/api/lab/trades":
                 return self.send_json(LV.chart_trades(q.get("sym", "NIFTY").upper(), q.get("tf", "5m"), q.get("strat") or None,
@@ -578,9 +587,9 @@ class Handler(SimpleHTTPRequestHandler):
         live_path = urlparse(self.path).path
         if live_path in ("/api/rt/keys", "/api/rt/mode", "/api/rt/forget"):
             return self.post_live_prices(live_path)
-        if self.path not in ("/api/data/settings", "/api/data/refresh",
+        if self.path not in ("/api/data/settings", "/api/data/refresh", "/api/stock-bookmarks",
                              "/api/upstox/settings", "/api/upstox/lease", "/api/upstox/pin",
-                             "/api/sm/institutional-flows",
+                             "/api/sm/institutional-flows", "/api/lab/momentum", "/api/lab/opportunities",
                              "/api/portfolio/ocr", "/api/portfolio/analyse", "/api/portfolio/bookmarks"):
             return self.send_json({"error": "Unknown action"}, 404)
         # Local controls accept requests from this app, including its standalone panel.
@@ -603,6 +612,26 @@ class Handler(SimpleHTTPRequestHandler):
             body = json.loads(self.rfile.read(size))
             if not isinstance(body, dict):
                 raise ValueError("Send a JSON object.")
+            if self.path == "/api/stock-bookmarks":
+                return self.send_json(stock_bookmarks.update(body))
+            if self.path == "/api/lab/opportunities":
+                live = SW.STATE.get("live") or {}
+                scan = live.get("opportunities")
+                mode = body.get("mode", "withdraw")
+                if mode not in ("compound", "withdraw"):
+                    raise ValueError("Unknown paper account mode.")
+                if body.get("action") != "start-paper" or body.get("split") not in (50, 70):
+                    raise ValueError("Choose 50/50 or 70/30 paper tracking.")
+                if not scan or not scan["scanned"] or body.get("session") != scan["session"]:
+                    raise ValueError("Refresh Swing Lab for a completed scan.")
+                state = scan["compound"] if mode == "compound" else scan
+                state["book"] = opportunities.track(scan, body["split"], mode=mode)
+                state.pop("error", None)
+                return self.send_json(scan)
+            if self.path == "/api/lab/momentum":
+                if body != {"action": "start-paper"}:
+                    raise ValueError("Unknown paper account action.")
+                return self.send_json(momentum.update(start=True))
             if self.path == "/api/sm/institutional-flows":
                 return self.send_json(institutional_flows.report())
             if self.path == "/api/portfolio/analyse":

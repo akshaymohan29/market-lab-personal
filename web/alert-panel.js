@@ -23,7 +23,7 @@
   }
   let prefs = {...RadarAlerts.defaults, ...read(settingsKey, {})};
   let inbox = read(inboxKey, null);
-  const stars = () => read("sm_watch", []);
+  const stars = () => window.stockBookmarks.list();
   const permission = () => window.Notification?.permission;
 
   // Serialize tabs so a scan sends only one desktop notification and read
@@ -102,7 +102,8 @@
     button.onclick = () => {
       if (item.unread) markRead(item);
       panel.close();
-      window.labShow(item.sym, item.strategy, "1d", item.exit);
+      if (item.paper) window.openChart(item.sym, "1d");
+      else window.labShow(item.sym, item.strategy, "1d", item.exit);
     };
     return button;
   }
@@ -171,9 +172,10 @@
   window.addEventListener("storage", event => {
     if (event.key === inboxKey) inbox = read(inboxKey, null);
     else if (event.key === settingsKey) prefs = {...RadarAlerts.defaults, ...read(settingsKey, {})};
-    else if (event.key !== "sm_watch") return;
+    else return;
     render();
   });
+  window.stockBookmarks.onChange(render);
   window.marketLabRadar = {
     open: () => $("radar-bell").click(),
     consume(scan, info) {

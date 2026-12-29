@@ -7,10 +7,38 @@ html,body{margin:0;background:#edf0f3;font:13px/1.45 Inter,system-ui,sans-serif;
 .controls button{grid-column:1/-1;height:auto}
 .errorline{display:inline-block;max-width:240px;overflow-wrap:anywhere}
 #jobs td{white-space:normal;min-width:80px}
-</style></head><body>
+
+.wrap{max-width:var(--ml-max,1320px);padding:var(--ml-gap) var(--ml-gutter)}
+.top{gap:var(--ml-gap);margin-bottom:var(--ml-gap);flex-wrap:wrap}
+.top>div{margin-right:auto}
+.card{padding:var(--ml-panel);border-radius:var(--ml-radius)}
+.grid,.stack{gap:var(--ml-gap)}
+h2,.summary{margin-bottom:var(--ml-gap)}
+.hint{margin-block:5px}
+.notice:empty{min-height:0;margin:0}
+label.field,.actions{margin-top:var(--ml-gap)}
+td,th{padding:var(--ml-row,8px 9px)}
+textarea,input:not([type=checkbox]),select,button{min-height:var(--ml-control);padding:var(--ml-row,9px 10px)}
+textarea{min-height:62px}
+.tablewrap{max-height:65vh;overscroll-behavior:contain}
+.tablewrap th{position:sticky;top:0;z-index:1;background:#f4f6f9}
+.tablewrap td:first-child{position:sticky;left:0;background:#fff;max-width:152px;white-space:normal;overflow-wrap:anywhere}
+.tablewrap th:first-child{left:0;z-index:2}
+.controls>*{min-width:0}
+@media(max-width:560px){
+  .summary{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .metric,.metric b{overflow-wrap:anywhere}
+  .controls{grid-template-columns:minmax(0,1fr) minmax(0,100px)}
+  .title{font-size:19px}
+  .subtitle{font-size:12px}
+}
+
+</style><link rel="stylesheet" href="/layout.css">
+<script src="/layout.js"></script>
+</head><body>
 <script src="/upstox-live.js"></script>
 <div class="wrap">
-  <header class="top"><div><h1 class="title">Data &amp; Downloads</h1><div class="subtitle">History downloads, watched stocks and local cache status</div></div><a href="/data-admin.html">Open data panel ↗</a></header>
+  <header class="top" data-layout-controls><div><h1 class="title">Data &amp; Downloads</h1><div class="subtitle">History downloads, watched stocks and local cache status</div></div><a href="/data-admin.html">Open data panel ↗</a></header>
   <div class="grid">
     <div class="stack">
       <section class="card" id="upstox-control">

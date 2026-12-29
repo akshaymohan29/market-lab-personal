@@ -78,6 +78,53 @@ def symbol_suggestions():
     return {name: next(iter(matches)) for name, matches in candidates.items() if len(matches) == 1}
 
 
+def _without_rupee_digit(text):
+    # Vision sometimes joins the rupee sign to the following digits as a 7.
+    # A literal leading 7 remains valid unless independent amounts disprove it.
+    match = re.fullmatch(r"([+-]?)7(\d[\d,.]*)", text.replace(" ", ""))
+    return amount(match[1] + match[2]) if match else None
+
+
+def _checked_amounts(upper, invested, shares, average):
+    """Cross-check the three right-hand columns before accepting OCR repairs."""
+    if len(upper) != 3:
+        return None, average, []
+    first, profit, value = (n["text"] for n in upper)
+    price, pnl, total = amount(first), amount(profit), amount(value)
+    # Only consider a dollar glyph here, in the screenshot's rupee price column.
+    candidate = amount(first[1:]) if first.startswith("$") else price
+    if not candidate or not pnl or shares <= 0:
+        return None, average, []
+    mark = Decimal(candidate) * shares
+    tolerance = Decimal("0.005") * shares + Decimal("0.05")
+    cost = Decimal(average) * shares if average else None
+    if total is None:
+        # A damaged last column is safe to ignore only if both other checks agree.
+        if (price and cost is not None and invested and
+                abs(cost - Decimal(invested)) <= tolerance and
+                abs(mark - Decimal(invested) - Decimal(pnl)) <= Decimal("0.05")):
+            return price, average, ["Check the price. The row value was hard to read."]
+        return None, average, []
+    if abs(mark - Decimal(total)) > Decimal("0.05"):
+        return price, average, ["Price × shares differs from the displayed row value."]
+    warning = ["Check the currency sign against the image."] if price is None else []
+    if cost is not None and abs(cost + Decimal(pnl) - Decimal(total)) > tolerance:
+        fixed_pnl = _without_rupee_digit(profit)
+        fixed_average = _without_rupee_digit(average)
+        if (fixed_pnl and abs(cost + Decimal(fixed_pnl) - Decimal(total)) <= tolerance
+                and (not invested or abs(cost - Decimal(invested)) <= tolerance)):
+            warning.append("Check the return. Its currency sign was read as a digit.")
+        elif (fixed_average and invested
+              and abs(Decimal(fixed_average) * shares - Decimal(invested)) <= tolerance
+              and abs(Decimal(invested) + Decimal(pnl) - Decimal(total)) <= Decimal("0.05")):
+            average = fixed_average
+            warning.append("Verify the average. Its currency sign was read as a digit.")
+        else:
+            average = None
+            warning.append("The average cost conflicts with the displayed value and return. Enter the average shown in the screenshot.")
+    return candidate, average, warning
+
+
 def parse(observations, symbols=None):
     """Assemble a Groww-style table from coordinates, even without a repeated header."""
     symbols = symbol_suggestions() if symbols is None else symbols
@@ -106,27 +153,17 @@ def parse(observations, symbols=None):
         name_y = title["y"] if title else y - 1.7 * height
         name_nodes = sorted((n for n in names if near(n, name_y)), key=lambda n: n["x"])
         name = " ".join(n["text"] for n in name_nodes)
-        upper = sorted((n for n in nodes if n["x"] > .43 and near(n, name_y) and amount(n["text"]) is not None),
+        upper = sorted((n for n in nodes if n["x"] > .43 and near(n, name_y)
+                        and re.search(r"\d", n["text"]) and "%" not in n["text"]),
                        key=lambda n: n["x"])
+        lower = [amount(n["text"]) for n in nodes if n["x"] > .75 and near(n, y)
+                 and amount(n["text"]) is not None]
         quantity = amount(qty[1])
         average = amount(avg[1]) if avg else None
-        # The three right columns are price, signed overall P&L, and position value.
-        price = amount(upper[0]["text"]) if len(upper) == 3 else None
-        warning = []
+        price, average, warning = _checked_amounts(
+            upper, lower[0] if len(lower) == 1 else None, Decimal(quantity), average)
         if not name or average is None or price is None:
             warning.append("Some fields could not be read.")
-        if price is not None:
-            shares = Decimal(quantity)
-            displayed_return = Decimal(amount(upper[1]["text"]))
-            displayed_value = Decimal(amount(upper[2]["text"]))
-            if abs(Decimal(price) * shares - displayed_value) > Decimal("0.05"):
-                warning.append("Price × shares differs from the displayed row value.")
-            elif average is not None:
-                # A broker can round the displayed average to two decimal places.
-                tolerance = Decimal("0.005") * shares + Decimal("0.05")
-                if abs(Decimal(average) * shares + displayed_return - displayed_value) > tolerance:
-                    average = None
-                    warning.append("The average cost conflicts with the displayed value and return. Enter the average shown in the screenshot.")
         if min(n["confidence"] for n in [anchor, *name_nodes, *upper]) < .7:
             warning.append("Check the text against the image.")
         rows.append({"name": name, "symbol": symbols.get(normal_name(name), ""),

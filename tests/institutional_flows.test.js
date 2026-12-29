@@ -52,3 +52,11 @@ test("a high sale, a flat net and a missing report remain distinct across refres
   show(fii, null);
   assert.equal(get("flow-dii.flow-side").textContent, "Report pending");
 });
+
+test("the public cash report shows its source and its own refresh errors without a token", () => {
+  const {get, show} = fixture();
+  show(fii, dii, {configured:false, source:"public"});
+  assert.equal(get("flow-status").textContent, "Upstox · Public cash report");
+  show(fii, dii, {configured:false, source:"public", error:"Public report unavailable."});
+  assert.equal(get("flow-status").textContent, "Public report unavailable.");
+});

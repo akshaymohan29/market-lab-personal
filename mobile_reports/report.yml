@@ -1,0 +1,48 @@
+name: Test and publish Market Lab report
+on:
+  workflow_dispatch:
+  schedule:
+    # UTC, equivalent to 08:00 and 19:00 in India.
+    - cron: "30 2,13 * * *"
+
+permissions:
+  contents: write
+concurrency:
+  group: private-market-report
+  cancel-in-progress: false
+
+jobs:
+  report:
+    if: github.event.repository.private && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Install the report dependencies
+        run: |
+          python -m venv .venv/news
+          .venv/news/bin/python -m pip install --only-binary=:all: -r requirements.txt
+      - name: Check the scanner, tracking and swing rules
+        run: .venv/news/bin/python -m unittest discover -s tests
+      - name: Build the private report with current data
+        run: .venv/news/bin/python -m lab.mobile_report
+      - name: Publish the report and forward observations
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(gh api "repos/$GITHUB_REPOSITORY" --jq .private)" = true
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- README.md TRACKING.md state/forward.sqlite3
+          if ! git diff --cached --quiet; then
+            git commit -m "Update the verified Market Lab report"
+            git -c credential.helper= -c 'credential.https://github.com.helper=!gh auth git-credential' push origin HEAD:main
+          fi
+      - name: Flag incomplete source coverage
+        run: test ! -e data/report-paused

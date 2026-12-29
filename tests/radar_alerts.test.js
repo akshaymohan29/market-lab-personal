@@ -14,6 +14,34 @@ const advance = (prev, live, prefs = {}, context = ctx) =>
   alerts.advance(prev, live, context, {...alerts.defaults, ...prefs}, ["ABC"]);
 const empty = advance(null, scan(1)).next;
 
+test("identical symbols in both paper accounts have independent alerts", () => {
+  const book = {as_of:day, pending:[{sym:"TCS", budget:70000}], held:{}, exits:[]};
+  const compound = {book:{...book, mode:"compound", pending:[{sym:"TCS", budget:210000}]}};
+  const live = time => scan(time,{opportunities:{book,compound}});
+  const first = advance(empty,live(2));
+  assert.equal(first.changes.length,2);
+  assert.match(first.changes[1].strategy,/reinvestment/);
+  assert.match(first.changes[1].detail,/210000/);
+  assert.equal(new Set(first.next.active).size,2);
+  assert.equal(advance(first.next,live(3)).changes.length,0);
+});
+
+test("paper queue, entry and exit alerts respect scope and deduplicate", () => {
+  const item = {sym:"TCS",budget:50000};
+  const book = {as_of:day,pending:[item],held:{},exits:[]};
+  const live = time => scan(time,{opportunities:{book}});
+  const first = advance(empty,live(2));
+  assert.equal(first.changes[0].flags[0].label,"Paper queued");
+  assert.equal(advance(first.next,live(3)).changes.length,0);
+  assert.equal(advance(empty,live(2),{scope:"stars"}).changes.length,0);
+  book.pending = [];
+  book.held.TCS = {...item,opened:day,entry:2500,qty:19};
+  assert.equal(advance(empty,live(2)).changes[0].flags[0].label,"Paper entry");
+  book.held = {};
+  book.exits = [{...item,closed:day,reason:"stop",pnl:-1000}];
+  assert.equal(advance(empty,live(2)).changes[0].flags[0].type,"risk");
+});
+
 test("win rate threshold is strict, separate from sample size and average net R", () => {
   assert.deepEqual(alerts.warnings(stock), []);
   assert.deepEqual(alerts.warnings({...stock, trades:4, wins:1}).map(f => f.label), ["Limited history"]);

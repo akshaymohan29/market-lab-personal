@@ -15,3 +15,12 @@
 .rank-5 { background: #a43c5d; }
 .strategy-open { color: var(--up, #14734d); font-size: 11px; font-weight: 750; white-space: nowrap; }
 .open-trade-action { color: var(--blue, #2563eb); text-decoration: underline; }
+.strategy-menu button.breadth-strategy, .strategy-picker > button.breadth-strategy,
+button.breadth-strategy, .tn.breadth-strategy { color: #86198f; }
+.strategy-menu button.breadth-strategy, .strategy-picker > button.breadth-strategy {
+  background: #fdf4ff; box-shadow: inset 3px 0 #a21caf; padding-left: 10px;
+}
+.strategy-menu button.breadth-strategy:hover, .strategy-menu button.breadth-strategy[aria-checked=true] { background: #fae8ff; }
+.strategy-menu button[aria-disabled=true] { cursor: default; }
+.open-trade-dialog.breadth-strategy { --accent: #a21caf; }
+.open-trade-dialog.breadth-strategy[data-theme="dark"] { --accent: #f0abfc; }

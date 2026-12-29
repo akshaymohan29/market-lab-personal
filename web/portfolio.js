@@ -4,7 +4,7 @@ const price = new Intl.NumberFormat("en-IN", {style: "currency", currency: "INR"
 const money = value => value === null || value === undefined ? "—" : price.format(value);
 const signed = value => value === null || value === undefined ? "—" : (value > 0 ? "+" : "") + money(value);
 const numberFormat = new Intl.NumberFormat("en-IN");
-const types = {unknown:"Unconfirmed", equity:"NSE equity", fund:"Fund / ETF", other:"Other"};
+const types = {unknown:"Unconfirmed", equity:"NSE equity", bse:"BSE equity", fund:"Fund / ETF", other:"Other"};
 const rows = [], photos = new Set();
 let planRow = null;
 let busy = false, revision = 0;
@@ -88,10 +88,12 @@ function refreshCount() {
 function renderRows() {
   $("review-form").hidden = rows.length === 0;
   refreshCount();
+  const labels = Array.from(document.querySelectorAll(".edit thead th"), header => header.textContent);
   $("holdings").replaceChildren(...rows.map((row, i) => {
     const tr = element("tr");
     const td = (...nodes) => {
       const cell = element("td");
+      cell.dataset.field = labels[tr.cells.length];
       cell.append(...nodes);
       tr.append(cell);
     };
@@ -99,7 +101,7 @@ function renderRows() {
     if (row.photo) name.push(button("View source", () => preview(row), "source"));
     if (row.warnings?.length) name.push(element("small", row.warnings.join(" "), "error"));
     td(...name);
-    td(editor(row, "symbol", `Holding ${i + 1} NSE ticker`));
+    td(editor(row, "symbol", `Holding ${i + 1} NSE ticker or BSE code`));
     const select = element("select");
     select.setAttribute("aria-label", `Holding ${i + 1} type`);
     select.append(...Object.entries(types).map(([value, text]) => new Option(text, value)));
@@ -109,7 +111,7 @@ function renderRows() {
     td(editor(row, "quantity", `Holding ${i + 1} quantity`, "numeric"));
     td(editor(row, "average", `Holding ${i + 1} average buy price`, "decimal"));
     td(editor(row, "price", `Holding ${i + 1} screenshot price`, "decimal"));
-    td(button(row.plan ? "Edit plan" : "Add plan", () => showPlan(row)));
+    td(button(row.plan && Object.keys(row.plan).length ? "Edit plan" : "Add plan", () => showPlan(row)));
     const remove = button("×", () => {
       rows.splice(i, 1);
       dirty();
@@ -251,7 +253,7 @@ function renderResults(data) {
   $("position-results").replaceChildren(...data.rows.map(row => {
     const tr = element("tr");
     const holding = element("td");
-    if (row.symbol) {
+    if (row.symbol && row.kind !== "bse") {
       const link = element("a", `${row.name} · ${row.symbol}`);
       link.href = "/?" + new URLSearchParams({chart:row.symbol, tf:"1d"});
       link.target = "_blank";

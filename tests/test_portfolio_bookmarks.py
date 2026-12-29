@@ -53,3 +53,20 @@ class PortfolioBookmarksTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Holding 1"):
             book.update({**self.payload, "replace": True, "rows": [{**self.holding, "quantity": "-5"}]})
         self.assertEqual(book.update({"action": "load", "name": "My portfolio"})["rows"][0]["quantity"], 5)
+
+    def test_saved_view_uses_stored_prices_and_keeps_edits_separate(self):
+        book.update(self.payload)
+        request = {"name": "My portfolio", "action": "view",
+                   "rows": [{**self.holding, "price": "500"}]}
+        with patch.object(book.review, "completed", return_value=None), \
+                patch.object(book.review.DC, "market_info", return_value={
+                    "expected_daily": "2026-12-14", "now": "2026-12-14T17:00:00+05:30"}):
+            snapshot = book.update(request)
+            self.assertEqual((snapshot["priced"], snapshot["cost"], snapshot["value"], snapshot["pnl"]),
+                             (1, 500, 550, 50))
+            self.assertEqual(snapshot["captured"], self.payload["captured"])
+            daily = book.update({**request, "source": "daily"})
+            self.assertEqual((daily["priced"], daily["value"], daily["pnl"]), (0, None, None))
+            self.assertEqual(book.update(request), snapshot)
+            with self.assertRaises(ValueError):
+                book.update({**request, "source": "invalid"})

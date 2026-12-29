@@ -44,6 +44,7 @@
       alert.stop, alert.reason, alert.kind === "exit" ? alert.date : null]), alert]);
     const fresh = previous ? pairs.filter(([key]) => !previous.has(key)).map(([, alert]) => alert) : [];
     if (fresh.length) {
+      $("portfolio-alert-table").open = true;
       highlight.textContent = fresh.length === 1
         ? `New alert · ${fresh[0].name} · ${labels[fresh[0].kind]}`
         : `${fresh.length} new stop or exit alerts. See the table below.`;
@@ -70,7 +71,11 @@
       return metric;
     }));
     $("portfolio-alert-rows").replaceChildren(...alerts.map(row));
-    $("portfolio-alert-table").hidden = !alerts.length;
+    const checks = $("portfolio-alert-table");
+    checks.hidden = !alerts.length;
+    $("portfolio-alert-summary").textContent = `Holding checks (${alerts.length})`;
+    // Keep repeated plan reminders folded. Surface new actionable alerts immediately.
+    if (!previous) checks.open = counts.exit + counts.near + counts.data > 0;
     $("portfolio-alert-empty").hidden = Boolean(alerts.length);
     let exposure = "";
     if (concentration) {

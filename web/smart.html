@@ -6,15 +6,16 @@
 <title>Smart Money</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/trade-details.css?v=20261218-open-state">
-<script src="/strategy-picker.js"></script>
-<script src="/swing-chart.js"></script>
+<link rel="stylesheet" href="/trade-details.css?v=20261221-price-history">
+<script src="/strategy-picker.js?v=breadth-picker"></script>
+<script src="/swing-chart.js?v=breadth"></script>
 <script src="/capital.js"></script>
 <script src="/data-updates.js"></script>
+<script src="/stock-bookmarks.js?v=20261223-retry-save"></script>
 <script src="/upstox-live.js"></script>
 <script src="/lightweight-charts.standalone.production.js"></script>
 <style>
-@import url("/strategy-picker.css");
+@import url("/strategy-picker.css?v=breadth-picker");
 @import url("/capital.css");
 :root{--bg:#edf0f3;--card:#fff;--ink:#141a26;--muted:#6b7385;--line:#d9dee6;--up:#2f9e5f;--upbg:#e7f5ec;--upmid:#9fd8b5;--down:#d6455d;--downbg:#fbe9ec;--downmid:#f0a9b5;--blue:#3b5bdb;--gold:#b7791f}
 *{box-sizing:border-box}
@@ -143,6 +144,8 @@ header button.flow-toggle[aria-pressed=true]{background:#e6f4f5;color:#145a66;bo
 .mh h2{margin:0;font:700 24px "Barlow Condensed";letter-spacing:.5px}
 button{font:500 11.5px "JetBrains Mono";background:#fff;border:1px solid var(--line);border-radius:5px;padding:3px 9px;cursor:pointer;color:var(--ink)}
 button.on{background:#eef2ff;border-color:var(--blue);color:var(--blue)}
+#mbookmark{font-size:16px}
+#mbookmark[aria-pressed="true"]{color:var(--gold);background:#fff3d4}
 .mg{display:grid;grid-template-columns:minmax(0,1fr) 290px;gap:12px;margin-top:8px}
 #mcw{position:relative;height:460px;border:1px solid var(--line)}#mc{position:absolute;inset:0}#mo{position:absolute;inset:0;pointer-events:none;z-index:3}
 .lv h4{margin:10px 0 3px;font-size:10px;color:var(--muted);letter-spacing:.8px}
@@ -217,13 +220,59 @@ button.on{background:#eef2ff;border-color:var(--blue);color:var(--blue)}
 .rp-foot{font-size:10px;color:var(--muted);margin-top:10px;line-height:1.45}
 @media (max-width:1100px){.rp-top{grid-template-columns:1fr 96px}.rp-sc{grid-column:1/-1}.rp-grid{grid-template-columns:1fr}.rp-swot{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
+
+header[data-layout-controls]{padding:var(--ml-section,12px) var(--ml-gutter) 6px;gap:var(--ml-gap);flex-wrap:wrap}
+header h1,header a{white-space:nowrap}
+header h1{font-family:"Barlow Condensed",Inter,system-ui,sans-serif}
+header .sub{flex:1 1 300px}
+header .sp{display:none}
+header .live{font-size:11px}
+main{padding:4px var(--ml-gutter) var(--ml-gap)}
+#rbar{margin-inline:var(--ml-gutter);gap:var(--ml-gap)}
+.flow-strip{margin-top:var(--ml-section,10px)}
+.icard .lab b{font-family:"Barlow Condensed",Inter,system-ui,sans-serif;font-size:13px}
+.icard .lab br{display:none}
+.icard .lab .tag{margin:0 0 0 5px}
+.icard .lab{line-height:1.25}
+.stage-scroll{overflow-x:auto;overscroll-behavior-inline:contain}
+#stage{min-width:1160px}
+.stage-jump{display:none}
+@media(max-width:1200px){
+  .stage-jump{display:flex;align-items:center;gap:4px;margin-top:8px;flex-wrap:wrap}
+  .stage-jump button{flex:1;min-height:var(--ml-control);padding:4px 6px;font:600 11px Inter,system-ui,sans-serif}
+  .stage-jump button[aria-pressed=true]{background:#eaf1ff;border-color:#afc9f2;color:#1d4ed8}
+}
+@media(max-width:950px){
+  header[data-layout-controls]{gap:6px 8px}
+  header .sub{order:3;flex-basis:100%}
+  header h1{margin-right:auto}
+  header :is(a,button.rp){min-height:var(--ml-control);display:inline-flex;align-items:center}
+  .cards{grid-template-columns:repeat(auto-fit,minmax(min(295px,100%),1fr))}
+}
+@media(max-width:720px){
+  header h1{font-size:17px}
+  header[data-layout-controls] h1{flex:1 1 45%}
+  header[data-layout-controls] .live{order:0;flex:1 0 100%;font:600 10.5px/1.3 var(--ml-number)}
+  header[data-layout-controls] :is(a,button.rp){order:4;justify-content:center;flex:1 0 auto}
+  header .sub{font:11px/1.3 Inter,system-ui,sans-serif}
+  .cards{display:flex;gap:6px;overflow:auto;scroll-snap-type:x mandatory;overscroll-behavior-inline:contain}
+  .icard{flex:0 0 clamp(267px,89%,340px);scroll-snap-align:start}
+  .icard .lab{font-size:10px}
+  .icard .lab .tag{font-size:9px;padding-inline:3px}
+  .icard .foot{font-size:9.5px}
+  #rbar{padding:7px;gap:6px}
+  #rbar input[type=range]{min-width:80px}
+}
+
 </style>
+<link rel="stylesheet" href="/layout.css">
+<script src="/layout.js"></script>
 </head>
 <body>
-<header><h1>SMART MONEY</h1><span class="sub">Every F&amp;O stock and NIFTY, BANKNIFTY, SENSEX: displacement, structure, zones and liquidity, live</span>
+<header data-layout-controls><h1>SMART MONEY</h1><span class="sub">Every F&amp;O stock and NIFTY, BANKNIFTY, SENSEX: displacement, structure, zones and liquidity, live</span>
   <span class="sp"></span><button class="rp" id="rpbtn" type="button" title="Replay a past session">Replay</button>
   <button class="rp flow-toggle" id="flow-toggle" type="button" aria-controls="flow-strip" aria-pressed="false"><span class="flow-switch" aria-hidden="true"></span>FII / DII</button>
-  <a href="#sectormap" onclick="document.querySelector('#sector-host').scrollIntoView({behavior:'smooth'});return false">Sector map ↓</a><span class="live" id="live"><span class="dot"></span>LIVE · –</span></header>
+  <a href="/sector.html" onclick="const map=document.getElementById('sector-host');if(map){map.scrollIntoView({behavior:'smooth'});return false}">Sector map ↓</a><span class="live" id="live"><span class="dot"></span>LIVE · –</span></header>
 <div id="rbar">
   <span class="rl">Replay</span>
   <select id="rpdate" title="Session to replay"></select>
@@ -261,6 +310,12 @@ button.on{background:#eef2ff;border-color:var(--blue);color:var(--blue)}
       </article>
     </div>
   </section>
+  <div class="stage-jump" id="stage-jump" role="group" aria-label="Jump to part of the market chart">
+    <button type="button" data-position="0" aria-pressed="true">Sectors</button>
+    <button type="button" data-position=".46" aria-pressed="false">Price moves</button>
+    <button type="button" data-position="1" aria-pressed="false">Stock tiles</button>
+  </div>
+  <div class="stage-scroll" id="stage-scroll" tabindex="0" role="region" aria-label="Smart Money chart and stock tiles">
   <div id="stage">
     <canvas id="bg"></canvas>
     <canvas id="fx"></canvas>
@@ -270,11 +325,12 @@ button.on{background:#eef2ff;border-color:var(--blue);color:var(--blue)}
     <div id="chips"></div>
     <div id="tiles"><div class="half" id="hbull"></div><div class="half" id="hbear"></div></div>
   </div>
+  </div>
   <div class="note">Lines: every F&amp;O stock's move since the open (green above, red below), indices dashed. Waterfall: every stock now, strongest at the top; the 20 strongest and 20 weakest connect to their tiles. Hover a line, a bar, a bead or a tile to follow one stock; hover a sector to see its stocks. Click to open its chart. Displacement = move since the open ÷ a normal day's range. Prices 2-3 s behind NSE (indices every 4 s, stocks every 12 s; Sensex 15 min late). A technical screen, not advice.</div>
 </main>
 <div id="tip"></div>
 <div id="modal"><div class="box" id="mbox">
-  <div class="mh"><div><h2 id="mname"></h2><div class="muted" id="msub"></div><div style="font-size:15px;font-weight:700;margin-top:3px" id="mprice"></div></div><button id="mx">✕</button></div>
+  <div class="mh"><div><h2 id="mname"></h2><div class="muted" id="msub"></div><div style="font-size:15px;font-weight:700;margin-top:3px" id="mprice"></div></div><div><button id="mbookmark" type="button" hidden>☆</button> <button id="mx">✕</button></div></div>
   <button id="mdata" type="button">Data &amp; Downloads</button>
   <button id="upstox-chart-toggle" type="button" aria-pressed="false" hidden>Upstox live · 1m</button>
   <div id="upstox-chart-panel" hidden style="margin-top:8px">
@@ -760,14 +816,14 @@ function renderFlows(data) {
     gross.lastElementChild.textContent = "Sell " + flowCrores(row.sell);
   }
   const rows = Object.values(data.rows);
-  let status = "Upstox · Daily institutional totals";
-  if (!data.configured) status = "Start Market Lab with its Upstox Analytics Token to refresh.";
-  else if (data.error) status = data.error;
+  let status = data.source === "public" ? "Upstox · Public cash report" : "Upstox · Daily institutional totals";
+  if (data.error) status = data.error;
+  else if (!data.configured && data.source !== "public") status = "Start Market Lab with its Upstox Analytics Token to refresh.";
   else if (data.paused) status = "Upstox requests paused by the shared budget or cooldown.";
   else if (rows.some(row => row?.session !== data.expected)) {
     status = "Awaiting " + flowDay(data.expected) + " report";
     const pending = Object.keys(data.rows).filter(group => data.rows[group]?.session !== data.expected);
-    if (pending.every(group => data.attempted?.includes(group))) status += " · today's Upstox refresh used";
+    if (data.source !== "public" && pending.every(group => data.attempted?.includes(group))) status += " · today's Upstox refresh used";
     else if (data.eligible < data.expected) status += " · checks after " + data.refresh_after + " IST";
     else if (rows.some(Boolean)) status += " · latest available shown";
   }
@@ -868,13 +924,27 @@ $("rpplay").addEventListener("click", rpPlay);
 $("rpdate").addEventListener("change", e => { if (!REPLAY) return; REPLAY.date = e.target.value; REPLAY.playing = false; $("rpplay").textContent = "▶ Play"; rpFrame(5); });
 $("rpslider").addEventListener("input", e => { if (!REPLAY) return; $("rptime").textContent = hm(+e.target.value); });
 $("rpslider").addEventListener("change", e => { if (!REPLAY) return; REPLAY.playing = false; $("rpplay").textContent = "▶ Play"; rpFrame(+e.target.value); });
-new ResizeObserver(() => render()).observe($("stage"));
+const viewport = $("stage-scroll");
+const jumps = [...$("stage-jump").querySelectorAll("button")];
+function markPosition() {
+  const pos = viewport.scrollLeft / Math.max(1, viewport.scrollWidth - viewport.clientWidth);
+  const active = pos < .23 ? 0 : pos < .73 ? 1 : 2;
+  jumps.forEach((button, i) => button.setAttribute("aria-pressed", String(active === i)));
+}
+jumps.forEach(button => button.onclick = () => viewport.scrollTo({
+  left: Number(button.dataset.position) * (viewport.scrollWidth - viewport.clientWidth),
+  behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth"
+}));
+viewport.addEventListener("scroll", markPosition, {passive:true});
+new ResizeObserver(() => { render(); markPosition(); }).observe(viewport);
 load();     // the page's #hash belongs to the Sector Map below
 setInterval(load, 4000);
 
 // ---------- pop-up chart with the smart-money layers, live last candle ----------
 let MC, MS, MV, MSESSIONS, MD = null, MTF = "5m", MSYM = null, MQ = null;
 const LAY = {ob: true, fvg: true, structure: true, liquidity: true, vwap: true};
+const updateChartBookmark = () => window.stockBookmarks?.bindStar($("mbookmark"), isIdx(MSYM) ? null : MSYM);
+window.stockBookmarks?.onChange(updateChartBookmark);
 function openChart(sym, tf) { MSYM = sym; MTF = tf || (isIdx(sym) ? "5m" : "1d"); $("modal").style.display = "flex"; $("tip").style.display = "none"; loadChart(); clearInterval(MQ); MQ = setInterval(liveCandle, 3000); }
 function closeChart() { upstoxChart.close(); picker.close(); $("modal").querySelector(".open-trade-dialog")?.close(); $("modal").style.display = "none"; clearInterval(MQ); render(); }
 $("mdata").onclick = () => { closeChart(); if (window.showDataPanel) window.showDataPanel().catch(() => {}); else location.href = "/data-admin.html"; };
@@ -930,6 +1000,7 @@ async function loadChart(options = {}) {
 }
 async function loadChartData(seq, view) {
   picker.close(); $("strategy-button").disabled = true;
+  updateChartBookmark();
   bar();
   const s = BY[MSYM], ix = D && D.indices[MSYM];
   $("mname").textContent = MSYM;
@@ -1015,7 +1086,7 @@ function levels() {
 // ---------- trades on the chart: the swing system on stocks, the intraday system on Nifty / indices ----------
 const IDX = new Set(["NIFTY", "BANKNIFTY", "SENSEX", "FINNIFTY", "MIDCPNIFTY"]);
 const isIdx = s => IDX.has(s) || String(s || "").startsWith("^");
-let SLIST = null, SEXITS = {}, TLIST = null, TR = null, RANKING = null, TSTRAT = "candidate", TEXIT = "", TH = null, TT0 = 0, SMK = [], TSEQ = 0;
+let SLIST = null, SEXITS = {}, SDEFAULTS = {}, TLIST = null, TR = null, RANKING = null, TSTRAT = "candidate", TEXIT = "", TH = null, TT0 = 0, SMK = [], TSEQ = 0;
 const picker = createStrategyPicker($("tstrat"), $("strategy-button"), $("strategy-menu"));
 const calculator = createCapitalCalculator($("tpanel"), tload);
 const swingStudy = createSwingChartStudy($("swing-study"), () => MC);
@@ -1061,12 +1132,12 @@ async function tload() {
   const seq = ++TSEQ, sym = MSYM, tf = MTF, idx = isIdx(sym);
   try {
     if (idx && !TLIST) TLIST = (await fetchTradeData("/api/lab/summary?catalog=1")).list || [];
-    if (!idx && !SLIST) { const s = await fetchTradeData("/api/lab/swing?catalog=1"); SLIST = s.list || []; SEXITS = s.exits || {}; }
+    if (!idx && !SLIST) { const s = await fetchTradeData("/api/lab/swing?catalog=1"); SLIST = s.list || []; SEXITS = s.exits || {}; SDEFAULTS = s.default_exits || {}; }
     if (seq !== TSEQ || sym !== MSYM) return;
     const list = (idx ? TLIST : SLIST) || [];
     if (idx && TSTRAT === candidateName(true)) TSTRAT = "candidate";
     if (TSTRAT !== "candidate" && !list.includes(TSTRAT)) TSTRAT = "candidate";
-    if (TEXIT && !(idx ? ["rr15", "rr2", "rr3", "trail", "eod"].includes(TEXIT) : SEXITS[TEXIT])) TEXIT = "";
+    if (TEXIT && !(idx ? ["rr15", "rr2", "rr3", "trail", "eod"].includes(TEXIT) : swingExitOptions().some(([key]) => key === TEXIT))) TEXIT = "";
     const previousRanking = RANKING?.sym === sym ? RANKING : null;
     tsel(idx, previousRanking?.top_strategies || []);
     $("strategy-button").disabled = !idx && !previousRanking;
@@ -1090,13 +1161,18 @@ async function tload() {
   tpanel(); tmarks();
 }
 function candidateName(idx) { return idx ? "ORB 15m" : "VCP tightening break"; }
+function swingExitOptions() {
+  return Object.entries(SEXITS).filter(([key]) => !Object.values(SDEFAULTS).includes(key) || key === SDEFAULTS[TSTRAT]);
+}
 function tsel(idx, top) {
-  picker.render((idx ? TLIST : SLIST) || [], candidateName(idx), TSTRAT, top);
-  $("texit").innerHTML = '<option value="">Default exit</option>' + (idx ? [["rr15", "Target 1.5R"], ["rr2", "Target 2R"], ["rr3", "Target 3R"], ["trail", "Trailing stop"], ["eod", "Hold to 15:15"]] : Object.entries(SEXITS))
+  picker.render((idx ? TLIST : SLIST) || [], candidateName(idx), TSTRAT, top, {stock: !idx});
+  $("texit").innerHTML = '<option value="">Default exit</option>' + (idx ? [["rr15", "Target 1.5R"], ["rr2", "Target 2R"], ["rr3", "Target 3R"], ["trail", "Trailing stop"], ["eod", "Hold to 15:15"]] : swingExitOptions())
     .map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join("");
   $("tstrat").value = TSTRAT; $("texit").value = TEXIT;
 }
-$("tstrat").onchange = e => { TSTRAT = e.target.value; TEXIT = e.target.selectedOptions[0]?.dataset.exit || TEXIT; TR = null; TH = null; tload(); };
+$("tstrat").onchange = e => { const prev = TSTRAT; TSTRAT = e.target.value;
+  TEXIT = e.target.selectedOptions[0]?.dataset.exit || SDEFAULTS[TSTRAT] ||
+    (SDEFAULTS[prev] ? "" : TEXIT); TR = null; TH = null; tload(); };
 $("texit").onchange = e => { TEXIT = e.target.value; TR = null; TH = null; tload(); };
 setInterval(() => { if ($("modal").style.display === "flex" && !upstoxChart.active()) tload(); }, 60000);
 function tradesMatchChart() {
@@ -1113,7 +1189,7 @@ function tmarks() {
     const entry = tradeBar(t.t_in), exit = tradeBar(t.t_out);
     if (have.has(entry) && (t.status !== "SIGNAL" || TR.swing)) {
       const signal = t.status === "SIGNAL";
-      m.push({time: entry, position: t.side > 0 ? "belowBar" : "aboveBar", color: signal ? "#7c3aed" : "#2563eb",
+      m.push({time: entry, position: t.side > 0 ? "belowBar" : "aboveBar", color: TR.strat === BREADTH_STRATEGY ? BREADTH_COLOR : signal ? "#7c3aed" : "#2563eb",
         shape: signal ? "circle" : t.side > 0 ? "arrowUp" : "arrowDown", text: signal ? "SIGNAL" : t.side > 0 ? "BUY" : "SELL"});
     }
     if (t.status === "CLOSED" && have.has(exit)) m.push({time: exit, position: t.side > 0 ? "aboveBar" : "belowBar", color: t.R > 0 ? "#22a05a" : "#dc3f54", shape: "circle", text: (t.R > 0 ? "+" : "") + t.R + "R"});
@@ -1150,7 +1226,7 @@ function tdraw(x, pw) {
     x.globalAlpha = open ? .6 + .4 * Math.abs(Math.sin(now / 420)) : hot ? 1 : .82;
     if (yT != null) { x.fillStyle = hot ? "rgba(34,160,90,.30)" : "rgba(34,160,90,.17)"; x.fillRect(a, Math.min(yE, yT), b - a, Math.abs(yT - yE)); }
     x.fillStyle = hot ? "rgba(220,63,84,.30)" : "rgba(220,63,84,.17)"; x.fillRect(a, Math.min(yE, yS), b - a, Math.abs(yS - yE));
-    x.lineWidth = 1; x.setLineDash([]); x.strokeStyle = "#475569"; x.beginPath(); x.moveTo(a, Math.round(yE) + .5); x.lineTo(b, Math.round(yE) + .5); x.stroke();
+    x.lineWidth = 1; x.setLineDash([]); x.strokeStyle = TR.strat === BREADTH_STRATEGY ? BREADTH_COLOR : "#475569"; x.beginPath(); x.moveTo(a, Math.round(yE) + .5); x.lineTo(b, Math.round(yE) + .5); x.stroke();
     if (!open && t.p_out != null) {
       const yX = MS.priceToCoordinate(t.p_out);
       if (yX != null) { x.setLineDash([3, 3]); x.strokeStyle = t.R > 0 ? "#15803d" : "#b91c1c"; x.beginPath(); x.moveTo(a, yE); x.lineTo(b, yX); x.stroke(); x.setLineDash([]);
@@ -1159,7 +1235,7 @@ function tdraw(x, pw) {
     const lab = open ? `${t.status} ${t.side > 0 ? "LONG" : "SHORT"} · SL ${t.stop}${t.target ? " · T " + t.target : ""}` : `${t.side > 0 ? "LONG" : "SHORT"} ${t.R > 0 ? "+" : ""}${t.R}R${t.pct != null ? " · " + (t.pct > 0 ? "+" : "") + t.pct + "%" : ""}`;
     x.font = "700 10px JetBrains Mono, monospace";
     const w = x.measureText(lab).width + 10, top = Math.max(16, Math.min(yE, yS, yT ?? yE) - 4), lx = Math.max(2, Math.min(a, pw - w - 4));
-    x.fillStyle = open ? "#2563eb" : t.R > 0 ? "#16a34a" : "#dc2626";
+    x.fillStyle = TR.strat === BREADTH_STRATEGY ? BREADTH_COLOR : open ? "#2563eb" : t.R > 0 ? "#16a34a" : "#dc2626";
     x.beginPath(); x.roundRect ? x.roundRect(lx, top - 14, w, 14, 4) : x.rect(lx, top - 14, w, 14); x.fill();
     x.fillStyle = "#fff"; x.textBaseline = "middle"; x.fillText(lab, lx + 5, top - 7);
     if (open) {                // price tags on the live box: target, entry, stop
@@ -1200,7 +1276,7 @@ function tpanel() {
   const s = TR.summary || {}, list = TR.trades.map((t, i) => [t, i]).reverse();
   const tm = t => new Date(t * 1000).toLocaleString("en-IN", TR.swing ? {timeZone: "Asia/Kolkata", day: "2-digit", month: "short", year: "2-digit"} : {timeZone: "Asia/Kolkata", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit"});
   const hold = TR.days_held && TR.days_held.length ? Math.round(TR.days_held.reduce((a, b) => a + b, 0) / TR.days_held.length) : null;
-  el.innerHTML = head + `<div class="tn">${TR.candidate ? "★ " : ""}${esc(TR.strat)} <span class="muted">· ${TR.swing ? "exit " + esc(TR.exit_name) : ({rr15: "target 1.5R", rr2: "target 2R", rr3: "target 3R", trail: "trailing stop", eod: "hold to 15:15"})[TR.exit]}</span></div>
+  el.innerHTML = head + `<div class="tn${TR.strat === BREADTH_STRATEGY ? " breadth-strategy" : ""}">${TR.candidate ? "★ " : ""}${esc(TR.strat)} <span class="muted">· ${TR.swing ? "exit " + esc(TR.exit_name) : ({rr15: "target 1.5R", rr2: "target 2R", rr3: "target 3R", trail: "trailing stop", eod: "hold to 15:15"})[TR.exit]}</span></div>
     ${TR.swing ? renderSwingState(TR) : ""}
     <div class="ts"><div>Trades<b>${s.n || 0}</b></div><div>Win rate<b>${s.win != null ? s.win + "%" : "–"}</b></div><div>Net<b class="${(s.totR || 0) >= 0 ? "up" : "down"}">${(s.totR || 0) > 0 ? "+" : ""}${s.totR || 0}R</b></div>
       ${TR.swing ? `<div>Sum of trades<b class="${(s.pct || 0) >= 0 ? "up" : "down"}">${(s.pct || 0) > 0 ? "+" : ""}${s.pct || 0}%</b></div><div>Avg / trade<b class="${(s.avgR || 0) >= 0 ? "up" : "down"}">${s.avgR != null ? (s.avgR > 0 ? "+" : "") + s.avgR + "R" : "–"}</b></div><div>Avg hold<b>${hold != null ? hold + "d" : "–"}</b></div>` : ""}</div>
@@ -1212,7 +1288,7 @@ function tpanel() {
     if (details) {
       details.onclick = event => {
         event.stopPropagation();
-        showOpenSwingTrade($("modal"), details, TR, t);
+        showOpenSwingTrade($("modal"), details, TR, t, MD);
       };
       const date = r.firstElementChild;
       const jump = document.createElement("button");

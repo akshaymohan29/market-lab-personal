@@ -68,7 +68,17 @@ class SwingChartTest(unittest.TestCase):
         trade, = chart["trades"]
         self.assertEqual(trade["status"], "CLOSED")
         self.assertEqual(trade["reason"], "target")
+        self.assertEqual(trade["price_path"], [(self.daily.index[-1].date().isoformat(), trade["p_out"])])
+        self.assertNotEqual(trade["p_out"], self.daily.close.iloc[-1])
         self.assertEqual(chart["state"]["state"], "NONE")
+
+    def test_open_trade_price_path_uses_only_closes_during_the_hold(self):
+        chart = self.chart("RSI(2) dip", [(len(self.daily) - 5, 110)])
+        trade, = chart["trades"]
+        self.assertEqual(trade["status"], "OPEN")
+        self.assertEqual(trade["price_path"], [(day.date().isoformat(), round(close, 2))
+                                              for day, close in self.daily.close.iloc[-4:].items()])
+        self.assertEqual(trade["price_path"][-1], (chart["as_of"], trade["p_out"]))
 
     def test_pending_signal_distinguishes_a_session_in_progress_from_delayed_history(self):
         signal_day = self.daily.index[-1].date()

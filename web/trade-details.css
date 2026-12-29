@@ -33,6 +33,9 @@
 .trade-detail-summary strong[data-return="1"] { color: var(--gain); }
 .trade-detail-summary strong[data-return="-1"] { color: var(--loss); }
 .open-trade-dialog h3 { margin: 13px 0 6px; font: 650 13px system-ui, sans-serif; }
+.trade-price-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 3px 10px; margin: 13px 0 6px; }
+.open-trade-dialog .trade-price-heading h3 { margin: 0; }
+.trade-price-chart { height: 142px; border: 1px solid var(--border); border-radius: 7px; overflow: hidden; }
 .open-trade-dialog dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin: 0; }
 .open-trade-dialog dl > div { padding: 6px 9px; background: var(--tile); border-radius: 6px; }
 .open-trade-dialog dt { font-size: 11px; }
@@ -78,3 +81,36 @@
 .tr .open-trade-action:not(.historical-trade-action):hover, .open-ranked .open-trade-action:not(.historical-trade-action):hover { background: #d4f0df; }
 .open-trade-jump:hover { text-decoration: underline; }
 .open-trade-action:focus-visible, .open-trade-jump:focus-visible { outline: 2px solid var(--blue, #2563eb); outline-offset: 2px; }
+
+/* Both stock charts use the same controls in standalone and embedded views. */
+#modal .box .mg{gap:var(--ml-gap,12px)}
+#modal .box .mg>*{min-width:0}
+#modal .box .tctl{flex-wrap:wrap;max-width:100%;align-items:center}
+#modal .box :is(#mtfs,#mlay){display:inline-flex;flex-wrap:wrap;gap:3px}
+#modal .box .tctl select{max-width:100%}
+#modal .box .strategy-picker{min-width:0;max-width:100%}
+#modal .box #strategy-button{max-width:100%;overflow-wrap:anywhere}
+#modal .box #strategy-menu{max-width:calc(100vw - 80px)}
+#modal .box #tpanel .tt{flex-wrap:wrap}
+#modal .box #rpt{overflow-wrap:anywhere}
+@media(max-width:880px){
+  #modal .box .mg{grid-template-columns:minmax(0,1fr)}
+  #modal .box #mcw{height:clamp(255px,48vh,400px)}
+  #modal .box .tctl{margin-left:0}
+}
+@media(max-width:600px){
+  #modal:not([hidden]){padding:5px}
+  #modal .box:is(div){padding:10px;max-height:calc(100dvh - 10px);border-radius:8px}
+  #modal .box>div:first-child{gap:6px;overflow-wrap:anywhere}
+  #modal .box>div:first-child>div:last-child{display:flex;gap:5px;flex:none;align-items:start}
+  #modal .box #mname{font:700 18px/1.2 Inter,system-ui,sans-serif}
+  #modal .box #strategy-menu{max-width:calc(100vw - 36px)}
+  #modal .box button{min-height:var(--ml-control,30px)}
+  #modal .box #tpanel .ts{grid-template-columns:repeat(auto-fit,minmax(78px,1fr))}
+  #modal .box #tpanel .tr{flex-wrap:wrap}
+  #modal .box .rp-top{grid-template-columns:minmax(0,1fr) 80px;gap:6px}
+  #modal .box .rp-swot{grid-template-columns:minmax(0,1fr)}
+  #modal .box .rp-card{min-width:0;overflow:auto}
+  #modal .box #rpt table{font-size:11px}
+  #modal .box #mx{min-width:30px}
+}

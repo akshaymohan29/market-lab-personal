@@ -61,6 +61,28 @@ class ScreenshotTests(unittest.TestCase):
         self.assertAlmostEqual(row["image_y"], .017)
         self.assertTrue(row["warnings"])
 
+    def test_repairs_currency_glyphs_only_when_the_row_reconciles(self):
+        def read(average, price, pnl, value, cost):
+            tokens = [self.token(*args) for args in [
+                ("Sample", .08, .20), ("10 shares Avg. " + average, .08, .225),
+                (price, .55, .20), (pnl, .74, .20), (value, .90, .20), (cost, .90, .225),
+            ]]
+            return portfolio_import.parse(tokens, {})["rows"][0]
+
+        for args in [("₹100.00", "$110.00", "+7100.00", "₹1,100.00", "₹1,000.00"),
+                     ("7100.00", "₹110.00", "+₹100.00", "₹1,100.00", "₹1,000.00"),
+                     ("₹100.00", "₹110.00", "+₹100.00", "₹1,100.0ł", "₹1,000.00")]:
+            row = read(*args)
+            self.assertEqual((row["price"], row["average"]), ("110.00", "100.00"))
+            self.assertTrue(row["warnings"])
+        mismatch = read("7100.00", "₹110.00", "+₹100.00", "₹1,100.00", "₹1,500.00")
+        self.assertIsNone(mismatch["average"])
+        mismatch = read("₹100.00", "₹110.00", "+₹20.00", "₹1,100.0ł", "₹1,000.00")
+        self.assertIsNone(mismatch["price"])
+        real_seven = read("7100.00", "₹7110.00", "+₹100.00", "₹71,100.00", "₹71,000.00")
+        self.assertEqual(real_seven["average"], "7100.00")
+        self.assertFalse(real_seven["warnings"])
+
 
 class ReviewTests(unittest.TestCase):
     def setUp(self):

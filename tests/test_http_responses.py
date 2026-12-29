@@ -1,13 +1,94 @@
 import io
 import json
+import tempfile
 import unittest
 from contextlib import redirect_stderr
+from pathlib import Path
 from unittest.mock import Mock, patch
 
-from app import Handler, STRATEGIES, SW
+from app import Handler, STRATEGIES, SW, opportunities, stock_bookmarks
 
 
 class HttpResponseTests(unittest.TestCase):
+    def test_stock_bookmarks_survive_local_address_changes_and_legacy_imports(self):
+        def request(host, body=None, origin=None):
+            method = "GET" if body is None else "POST"
+            payload = b"" if body is None else json.dumps(body).encode()
+            headers = f"{method} /api/stock-bookmarks HTTP/1.1\r\nHost: {host}\r\n"
+            if origin:
+                headers += f"Origin: {origin}\r\n"
+            if body is not None:
+                headers += f"Content-Type: application/json\r\nContent-Length: {len(payload)}\r\n"
+            output = io.BytesIO()
+            self.handle_request(headers.encode() + b"\r\n" + payload, output)
+            response, data = output.getvalue().split(b"\r\n\r\n", 1)
+            return int(response.split()[1]), json.loads(data)
+
+        with tempfile.TemporaryDirectory() as tmp, \
+             patch.object(stock_bookmarks, "DATABASE", Path(tmp) / "stocks.sqlite3"):
+            self.assertEqual(request("localhost:8810"), (200, {"symbols": []}))
+            self.assertFalse(stock_bookmarks.DATABASE.exists())
+            legacy = {"action": "import", "symbols": ["tcs", "M&M", "TCS"]}
+            self.assertEqual(request("localhost:8810", legacy), (200, {"symbols": ["M&M", "TCS"]}))
+            self.assertTrue(stock_bookmarks.DATABASE.exists())
+            self.assertEqual(request("127.0.0.1:8810"), (200, {"symbols": ["M&M", "TCS"]}))
+            change = {"action": "set", "symbol": "TCS", "starred": False}
+            self.assertEqual(request("127.0.0.1:8810", change), (200, {"symbols": ["M&M"]}))
+            self.assertEqual(request("localhost:8810", legacy), (200, {"symbols": ["M&M"]}))
+            change["starred"] = True
+            self.assertEqual(request("localhost:8810", change), (200, {"symbols": ["M&M", "TCS"]}))
+            self.assertEqual(request("localhost:8810", {**change, "starred": "false"})[0], 400)
+            self.assertEqual(request("remote.example")[0], 403)
+            self.assertEqual(request("localhost:8810", change, "https://remote.example")[0], 403)
+
+    def test_opportunity_start_uses_selected_plan_and_current_local_scan(self):
+        market = {"expected_daily": "2026-12-15", "status": "closed"}
+
+        def start(host="localhost", **overrides):
+            output = io.BytesIO()
+            body = json.dumps({"action": "start-paper", "mode": "compound", "split": 70,
+                               "session": market["expected_daily"], **overrides}).encode()
+            req = (f"POST /api/lab/opportunities HTTP/1.1\r\nHost: {host}\r\n"
+                   f"Content-Type: application/json\r\nContent-Length: {len(body)}\r\n\r\n")
+            self.handle_request(req.encode() + body, output)
+            headers, payload = output.getvalue().split(b"\r\n\r\n", 1)
+            return int(headers.split()[1]), json.loads(payload)
+
+        with tempfile.TemporaryDirectory() as tmp, patch.object(opportunities, "ACCOUNT", Path(tmp)/"old.json"), \
+             patch.object(opportunities, "COMPOUND_ACCOUNT", Path(tmp)/"new.json"), \
+             patch.object(opportunities.DC, "market_info", return_value=market), patch.dict(SW.STATE):
+            scan = opportunities.snapshot(market["expected_daily"], [], 10)
+            SW.STATE["live"] = {"opportunities": scan}
+            self.assertEqual(start(host="remote.example")[0], 403)
+            self.assertEqual(start(mode="other")[0], 400)
+            self.assertEqual(start(session="2026-12-14")[0], 400)
+            self.assertEqual(start(split=100)[0], 400)
+            self.assertFalse(list(Path(tmp).iterdir()))
+            status, saved = start()
+            self.assertEqual(status, 200)
+            self.assertIsNone(saved["book"])
+            self.assertEqual(saved["compound"]["book"]["equity"], 300000)
+            self.assertEqual(start(split=50)[1]["compound"]["book"]["split"], 70)
+            self.assertFalse(opportunities.ACCOUNT.exists())
+            self.assertEqual(start(mode="withdraw")[1]["book"]["equity"], 100000)
+            self.assertEqual(scan["compound"], saved["compound"])
+
+    def test_momentum_read_and_local_paper_start_are_separate(self):
+        with patch("app.momentum.report", return_value={"hits": 0}) as report, \
+             patch("app.momentum.update", return_value={"cash": 100000}) as update:
+            output = io.BytesIO()
+            self.handle_request(b"GET /api/lab/momentum HTTP/1.1\r\nHost: localhost\r\n\r\n", output)
+            report.assert_called_once_with()
+            update.assert_not_called()
+            for host, status in (("remote.example", b"403"), ("localhost", b"200")):
+                output = io.BytesIO()
+                body = b'{"action":"start-paper"}'
+                req = (f"POST /api/lab/momentum HTTP/1.1\r\nHost: {host}\r\n"
+                       f"Content-Type: application/json\r\nContent-Length: {len(body)}\r\n\r\n")
+                self.handle_request(req.encode() + body, output)
+                self.assertIn(status, output.getvalue().split(b"\r\n")[0])
+            update.assert_called_once_with(start=True)
+
     @staticmethod
     def handle_request(request, output):
         handler = Handler.__new__(Handler)
@@ -19,7 +100,7 @@ class HttpResponseTests(unittest.TestCase):
 
     def test_chart_catalogues_do_not_require_saved_reports(self):
         with patch("app.SW.summary", side_effect=AssertionError("read saved report")), patch("app.M.DATA") as data:
-            for route, names in (("swing", SW.S.STRATS), ("summary", STRATEGIES)):
+            for route, names in (("swing", [*SW.S.STRATS, SW.swing_breadth.NAME]), ("summary", STRATEGIES)):
                 with self.subTest(route=route):
                     output = io.BytesIO()
                     request = f"GET /api/lab/{route}?catalog=1 HTTP/1.1\r\nHost: localhost\r\n\r\n"

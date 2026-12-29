@@ -82,6 +82,16 @@ def saved_bookmarks():
 def update(body):
     operation = body.get("action")
     name, key = name_key(body.get("name"))
+    if operation == "view":
+        # Only read persisted holdings. Unverified changes in the editor stay separate.
+        saved = update({"action": "load", "name": name})
+        source = body.get("source", saved["source"])
+        result = review.analyse({**saved, "source": source, "confirmed": True}, include_comparisons=False,
+                                exchange_closes=body.get("exchange_closes") is True)
+        for position, entry in zip(result["rows"], saved["rows"], strict=True):
+            position["saved_price"] = float(entry["price"]) if entry["price"] else None
+        return {**result, "name": saved["name"], "captured": saved["captured"],
+                "expected": saved.get("expected"), "broker_total": saved.get("broker_total")}
     if operation == "save":
         data = snapshot(body)
         saved_at = DC.now()
@@ -94,7 +104,7 @@ def update(body):
                 raise RuntimeError("This name already exists. Choose that bookmark to update it, or use another name.")
         return {"name": name, "saved_at": saved_at, "holdings": len(data["rows"])}
     if operation not in ("load", "delete"):
-        raise ValueError("Choose save, load or delete.")
+        raise ValueError("Choose save, view, load or delete.")
     with connect() as db:
         if operation == "delete":
             if db.execute("DELETE FROM bookmarks WHERE key = ?", (key,)).rowcount != 1:

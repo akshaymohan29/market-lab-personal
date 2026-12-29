@@ -23,6 +23,17 @@ def row(session, buy, sell):
     return {"time_stamp": int(at(session).timestamp() * 1000), "buy_amount": buy, "sell_amount": sell}
 
 
+def public_page(*rows):
+    def html_row(tag, values):
+        return "<tr>" + "".join(f"<{tag}><span>{value}</span></{tag}>" for value in values) + "</tr>"
+
+    derivatives = html_row("th", ("Date", "FII gross purchase (Cr.)", "FII gross sales (Cr.)", "FII long value %", "FII short value %"))
+    derivatives += html_row("td", ("17-12-2026", "₹101.00", "₹202.00", "34%", "66%"))
+    cash = html_row("th", flows.PUBLIC_CASH_HEADINGS)
+    cash += "".join(html_row("td", values) for values in rows)
+    return f"<table>{derivatives}</table><table>{cash}</table>".encode()
+
+
 class InstitutionalFlowTests(unittest.TestCase):
     def setUp(self):
         tmp = Path(self.enterContext(TemporaryDirectory()))
@@ -117,6 +128,18 @@ class InstitutionalFlowTests(unittest.TestCase):
         after = flows.report(at("2026-12-17T18:30:00").astimezone(timezone.utc))
         self.assertEqual(before["rows"]["FII"]["session"], "2026-12-16")
         self.assertEqual(after["rows"]["FII"]["session"], "2026-12-17")
+        self.assertEqual(self.broker.get.call_count, 2)
+
+    def test_cached_report_reads_published_rows_without_fetching_or_creating_a_cache(self):
+        with patch.object(flows, "datetime", wraps=datetime) as clock:
+            clock.now.return_value = at("2026-12-17T16:30")
+            self.assertIsNone(flows.cached_report()["rows"]["FII"])
+            self.assertFalse(flows.CACHE.exists())
+            self.factory.assert_not_called()
+            flows.report(self.now)
+            cached = flows.cached_report()
+        self.assertEqual(cached["eligible"], "2026-12-16")
+        self.assertEqual(cached["rows"]["FII"]["session"], "2026-12-16")
         self.assertEqual(self.broker.get.call_count, 2)
 
     def test_provider_cooldown_defers_both_requests(self):
@@ -221,6 +244,37 @@ class InstitutionalFlowTests(unittest.TestCase):
         self.assertFalse(report["configured"])
         self.assertEqual(report["rows"]["FII"]["net"], -250)
         self.broker.get.assert_not_called()
+
+    def test_public_cash_report_refreshes_without_a_token_and_respects_cutoff(self):
+        page = public_page(
+            ("17-12-2026", "₹13,769.35", "₹23,199.02", "₹-9,429.67", "₹21,493.93", "₹13,839.29", "₹7,654.64"),
+            ("16-12-2026", "₹1,500.00", "₹1,750.00", "₹-250.00", "₹1,500.00", "₹1,010.00", "₹490.00"),
+            ("15-12-2026", "₹1.00", "₹101.00", "₹42.00", "₹100.00", "₹100.00", "₹0.00"),
+        )
+        with patch.dict(os.environ, {flows.UP.TOKEN_NAME: ""}), patch.object(flows.M, "get", return_value=page) as public:
+            before = flows.report(at("2026-12-17T18:29:00"))
+            self.assertEqual(before["rows"]["FII"]["session"], "2026-12-16")
+            self.assertEqual(before["rows"]["FII"]["history"], 0)
+            after = flows.report(at("2026-12-17T18:30:00"))
+            self.assertEqual(after["source"], "public")
+            self.assertEqual(after["rows"]["FII"]["net"], -9429.67)
+            self.assertEqual(after["rows"]["DII"]["net"], 7654.64)
+            self.assertEqual(flows.report(at("2026-12-17T18:35:00")), after)
+            self.assertEqual(public.call_count, 2)
+            self.broker.get.assert_not_called()
+
+    def test_public_fetch_failure_is_throttled_and_can_retry_same_session(self):
+        page = public_page(("17-12-2026", "₹101.00", "₹100.00", "₹1.00", "₹102.00", "₹100.00", "₹2.00"))
+        with patch.dict(os.environ, {flows.UP.TOKEN_NAME: ""}), \
+             patch.object(flows.M, "get", side_effect=[OSError("upstream detail"), page]) as public:
+            failed = flows.report(self.now)
+            self.assertIn("temporarily unavailable", failed["error"])
+            self.assertEqual(flows.report(self.now + timedelta(minutes=1)), failed)
+            self.assertEqual(public.call_count, 1)
+            recovered = flows.report(self.now + timedelta(minutes=5))
+            self.assertNotIn("error", recovered)
+            self.assertEqual(recovered["rows"]["FII"]["net"], 1.00)
+            self.assertEqual(public.call_count, 2)
 
     def test_high_compares_with_preceding_sessions(self):
         payload = {flows.SEGMENT:[row(f"2026-11-{day:02}", 100, 150)

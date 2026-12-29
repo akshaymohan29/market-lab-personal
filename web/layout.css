@@ -1,0 +1,124 @@
+/* The mounted panels inherit these values through their shadow hosts. */
+:root {
+  --ml-gutter:22px;
+  --ml-gap:14px;
+  --ml-panel:14px 16px;
+  --ml-radius:11px;
+  --ml-control:34px;
+  --ml-number:"JetBrains Mono",ui-monospace,"SFMono-Regular",Consolas,monospace;
+}
+:root[data-density="compact"] {
+  --ml-gutter:16px;
+  --ml-gap:8px;
+  --ml-panel:10px 12px;
+  --ml-radius:8px;
+  --ml-control:30px;
+  --ml-row:5px 8px;
+  --ml-section:8px;
+  --ml-table-cell:4px 5px;
+  --ml-title:21px;
+  --ml-max:1680px;
+}
+@media(max-width:760px) {
+  :root, :root[data-density="compact"] {--ml-gutter:10px;--ml-panel:10px;--ml-gap:8px}
+}
+@media(pointer:coarse) {
+  :root, :root[data-density="compact"] {--ml-control:38px}
+}
+#compact-toggle {
+  box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;gap:6px;
+  min-height:var(--ml-control);padding:4px 9px;border:1px solid #cbd5e1;border-radius:6px;
+  background:white;color:#32445c;cursor:pointer;font:600 12px/1.3 Inter,system-ui,sans-serif;white-space:nowrap
+}
+#compact-toggle[aria-pressed=true]{color:#1d4ed8;background:#eaf1ff;border-color:#b1c9f2}
+#compact-toggle:hover{border-color:#6193e1}
+#compact-toggle:focus-visible{outline:2px solid #6193e1;outline-offset:2px}
+
+/* Portfolio and News use the same compact navigation. */
+nav.ml-nav {
+  display:flex;align-items:center;gap:6px;padding:7px var(--ml-gutter);background:#0f172a;
+  font:600 12px/1.3 Inter,system-ui,sans-serif;color:#dae6fb;flex-wrap:wrap;border:0
+}
+.ml-nav > a {
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:var(--ml-control);
+  font:inherit;color:inherit;padding:4px 10px;border-radius:5px;text-decoration:none;white-space:nowrap
+}
+.ml-nav > a:hover{color:white;background:#263751;text-decoration:none}
+.ml-nav .ml-brand {font-size:15px;letter-spacing:-.3px;font-weight:750;color:white;margin-right:8px;padding-left:0}
+.ml-brand svg{color:#6ee7c5}
+.ml-nav > a[aria-current]{background:#263a57;color:white;box-shadow:inset 0 -2px #82b5fa}
+.ml-nav .stock-search{margin-left:auto}
+.ml-nav #compact-toggle {margin-left:auto;border-color:#475775;background:transparent;color:#cee0ff}
+.ml-nav .stock-search ~ #compact-toggle {margin-left:4px}
+.ml-nav #compact-toggle[aria-pressed=true]{background:#203957;color:#bcdcfe;border-color:#5275a2}
+.ml-nav #compact-toggle:hover{border-color:#a0c5ff}
+.ml-nav .stock-search-popup a{justify-content:flex-start}
+@media(max-width:760px) {
+  nav.ml-nav{gap:4px}
+  .ml-nav .stock-search{order:2;flex:1 0 100%}
+  .ml-nav .stock-search ~ #compact-toggle{margin-left:auto}
+  .ml-nav > a{padding-inline:7px}
+}
+@media(max-width:580px) {
+  .ml-nav > a:not(.ml-brand){order:1;flex:auto;border-radius:4px}
+  .ml-nav .ml-brand{flex:1 1 50%;justify-content:flex-start}
+  .ml-nav #compact-toggle{order:0}
+}
+
+/* Dashboard toolbar */
+#data-toolbar{padding-inline:var(--ml-gutter);gap:7px}
+#data-toolbar .stock-search{flex:1 1 190px;max-width:350px}
+#data-brief{flex:1 1 190px;overflow-wrap:anywhere;color:#526074}
+#data-toolbar > :is(button,a):not(#theme){box-sizing:border-box;min-height:var(--ml-control);display:inline-flex;align-items:center;justify-content:center;white-space:nowrap}
+#data-toolbar .stock-search input[type=search],.ml-nav .stock-search input[type=search]{min-height:var(--ml-control);padding:4px 9px;font-size:13px}
+#data-toolbar :is(button,a):hover{border-color:#9fb2d3}
+[data-density=compact] #data-toolbar{padding-block:6px;font-size:11.5px}
+[data-density=compact] #data-toolbar :is(#radar-bell,#stock-bookmarks-toggle,#news-link,#portfolio-link,#data-toggle){padding:4px 9px;font-size:11.5px}
+[data-density=compact] #src{padding:6px var(--ml-gutter);gap:6px 12px}
+[data-density=compact] #src .ch{padding:5px 10px;border-radius:7px;gap:7px;font-size:12px}
+[data-density=compact] #src .ch small{font-size:10.5px}
+[data-density=compact] #src :is(.st,.how){font-size:11.5px}
+[data-density=compact] #disc{padding:4px var(--ml-gutter);font:11px/1.4 Inter,system-ui,sans-serif}
+[data-density=compact] #stock-bookmarks{padding:var(--ml-panel);margin:var(--ml-gap) var(--ml-gutter)}
+[data-density=compact] #radar-panel :is(header,section,aside){padding:var(--ml-panel)}
+[data-density=compact] #radar-panel h2{font-size:17px}
+[data-density=compact] #radar-items .alert-entry{padding:6px 8px;margin-bottom:4px}
+[data-density=compact] #lpm :is(.hd,.now,.cols,.opt){padding:var(--ml-panel);gap:var(--ml-gap)}
+#lpm{box-sizing:border-box}
+#lpm .opt{min-width:0;overflow-wrap:anywhere}
+@media(max-width:1150px){
+  #top{position:static}
+  #src{gap:6px 10px;padding:8px var(--ml-gutter)}
+  #src .ch{padding:6px 9px;gap:6px}
+  #src .seg{order:2;flex:1 0 100%}
+  #src .seg .ch{flex:1}
+  #data-toolbar,#data-toolbar[data-layout-controls]{justify-content:flex-start}
+  #data-toolbar .stock-search{flex-basis:33%;max-width:none}
+  #data-brief{flex-basis:55%;text-align:right}
+  #data-toolbar #theme{margin-left:auto}
+}
+@media(max-width:760px){
+  #src .lbl,#src .ch small,#src .ch .api-label,#src .ch svg{display:none}
+  #src .seg{order:0;gap:6px}
+  #top #src .seg .ch{display:flex;justify-content:center;min-height:42px;padding:4px 3px;gap:4px;text-align:center;font-size:11.5px}
+  #src .seg .bdg{display:block;font-size:9px;margin:3px auto 0;max-width:fit-content}
+  #src .ch .tick{width:11px;height:11px;border-width:1px}
+  #src .ch.on .tick:after{width:6px;height:6px}
+  #src .st{margin:auto;flex-wrap:wrap;justify-content:center;text-align:center}
+  #disc{padding:5px var(--ml-gutter);font-size:11px}
+  #data-toolbar[data-layout-controls]{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px}
+  #data-toolbar .stock-search{grid-column:span 5;width:100%;margin:0}
+  #data-toolbar #theme{grid-area:1/6;place-self:stretch;width:auto;margin:0}
+  #data-toolbar #data-brief,#upstox-budget-banner{grid-column:1/-1;text-align:left;font-size:11px}
+  #data-toolbar :is(#radar-bell,#stock-bookmarks-toggle,#news-link,#portfolio-link,#data-toggle,#compact-toggle){
+    grid-column:span 2;font-size:11px;padding:4px 2px;gap:3px;white-space:normal;text-align:center;line-height:1.25
+  }
+  #data-toolbar[data-layout-controls] > :is(button,a):not(#theme){white-space:normal;padding:4px 2px;line-height:1.2;font-size:11px}
+  #lpm{padding:8px}
+}
+@media(max-width:400px){
+  #radar-bell svg{display:none}
+  #src .st,#src .how{font-size:11px}
+  #src .ch .tick{display:none}
+  #data-toolbar #stock-bookmarks-toggle{font-size:10.5px}
+}

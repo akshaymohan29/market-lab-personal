@@ -10,10 +10,19 @@
   <script src="/portfolio.js" defer></script>
   <script src="/portfolio-bookmarks.js" defer></script>
   <script src="/portfolio-alerts.js" defer></script>
+<link rel="stylesheet" href="/layout.css">
+<script src="/layout.js"></script>
 </head>
 <body>
-  <nav>
-    <a href="/">Market Lab</a><span>Portfolio</span>
+  <nav class="ml-nav" aria-label="Market Lab" data-layout-controls>
+    <a class="ml-brand" href="/">
+      <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+        <path d="M5 6v15m7-19v16m7-14v16"/><path d="M3 9h4v8H3zm7-4h4v7h-4zm7 3h4v8h-4z" fill="#0f172a"/>
+      </svg>Market Lab
+    </a>
+    <a href="/">Dashboard</a>
+    <a href="/news.html">News Picker</a>
+    <a href="/portfolio.html" aria-current="page">Portfolio</a>
     <form class="stock-search" role="search" data-new-tab>
       <input type="search" role="combobox" aria-label="Search stocks" aria-autocomplete="list" aria-controls="stock-matches" aria-expanded="false" placeholder="Search stocks by name or ticker" autocomplete="off" enterkeyhint="search">
       <div class="stock-search-popup" hidden>
@@ -21,7 +30,6 @@
         <div id="stock-matches" role="listbox" aria-label="Matching stocks"></div>
       </div>
     </form>
-    <a class="back" href="/">Back to dashboard</a>
   </nav>
   <main>
     <header class="heading">
@@ -46,12 +54,15 @@
         <p id="portfolio-alert-coverage" class="notice"></p>
         <div id="portfolio-alert-counts" class="metrics" aria-label="Alert counts"></div>
         <p id="portfolio-alert-empty" hidden>No alerts for this bookmark.</p>
-        <div id="portfolio-alert-table" class="table-scroll" hidden>
-          <table class="portfolio-alert-table">
-            <thead><tr><th scope="col">Holding</th><th scope="col">Alert</th><th scope="col">What the check found</th></tr></thead>
-            <tbody id="portfolio-alert-rows"></tbody>
-          </table>
-        </div>
+        <details id="portfolio-alert-table" hidden>
+          <summary id="portfolio-alert-summary">Holding checks</summary>
+          <div class="table-scroll">
+            <table class="portfolio-alert-table">
+              <thead><tr><th scope="col">Holding</th><th scope="col">Alert</th><th scope="col">What the check found</th></tr></thead>
+              <tbody id="portfolio-alert-rows"></tbody>
+            </table>
+          </div>
+        </details>
         <p id="portfolio-alert-exposure" class="notice"></p>
       </div>
     </section>
@@ -66,7 +77,7 @@
           <button id="manual" type="button">Add a holding</button>
         </div>
         <details><summary>CSV format</summary><code>name,symbol,quantity,average,price,kind</code>
-          <p>Use a name or an NSE ticker, quantity and average cost. Price and kind are optional. Kind can be equity, fund or other.</p></details>
+          <p>Use a name or ticker, quantity and average cost. Price and kind are optional. Kind can be equity, fund, bse or other. For bse, enter the six-digit scrip code as the symbol.</p></details>
       </div>
       <div class="snapshot">
         <label>Snapshot date <small>Optional</small><input id="captured" type="date"></label>
@@ -79,9 +90,9 @@
     <form id="review-form" class="card" hidden>
       <header class="section-title"><div><h2>Check the import</h2><p id="review-count"></p></div>
         <button id="clear" type="button">Clear all</button></header>
-      <p>Check the company, share count, prices and any suggested ticker against the original. Leave uncertain tickers blank. Set type to NSE equity only for shares you have confirmed.</p>
+      <p>Check names, quantities and prices. Use an NSE ticker or a six-digit BSE code. Leave uncertain tickers blank. Use View holdings and Latest close on a saved bookmark for exchange prices.</p>
       <div class="table-scroll">
-        <table class="edit"><thead><tr><th>Holding</th><th>NSE ticker</th><th>Type</th><th>Shares</th><th>Avg buy (₹)</th><th>Snapshot price (₹)</th><th>Entry plan</th><th></th></tr></thead>
+        <table class="edit"><thead><tr><th>Holding</th><th>Ticker / code</th><th>Type</th><th>Shares</th><th>Avg buy (₹)</th><th>Price (₹)</th><th>Entry plan</th><th></th></tr></thead>
         <tbody id="holdings"></tbody></table>
       </div>
       <fieldset>

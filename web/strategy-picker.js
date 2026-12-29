@@ -1,3 +1,6 @@
+const BREADTH_STRATEGY = "Market-wide dip in an uptrend";
+const BREADTH_COLOR = "#a21caf";
+
 // Shared by the standalone chart pages and their dashboard shadow roots.
 function createStrategyPicker(select, button, menu) {
   let previous = "";
@@ -34,7 +37,7 @@ function createStrategyPicker(select, button, menu) {
   };
   menu.onclick = e => {
     const row = e.target.closest('[role="menuitemradio"]');
-    if (!row) return;
+    if (!row || row.getAttribute("aria-disabled") === "true") return;
     select.value = row.dataset.value;
     close();
     button.focus();
@@ -73,13 +76,14 @@ function createStrategyPicker(select, button, menu) {
     if (!menu.hidden && !e.composedPath().includes(button.parentElement)) close();
   });
 
-  function render(names, candidate, value, top) {
+  function render(names, candidate, value, top, {stock = false} = {}) {
     const ranked = new Map(top.map((row, i) => [row.strategy, {...row, rank: i + 1}]));
-    const ordered = [...new Set([...ranked.keys(), candidate, ...names])];
+    const featured = stock ? [BREADTH_STRATEGY] : [];
+    const ordered = [...new Set([...ranked.keys(), ...featured, candidate, ...names])];
     const choices = ordered.map(name => {
       const isCandidate = name === candidate;
       return {name, value: isCandidate ? "candidate" : name, label: (isCandidate ? "★ " : "") + name,
-              score: ranked.get(name)};
+              score: ranked.get(name), needsRestart: stock && name === BREADTH_STRATEGY && !names.includes(name)};
     });
     // A leaderboard link can select the raw rule. Its filtered counterpart
     // keeps the rank badge and remains available when switching back.
@@ -93,7 +97,7 @@ function createStrategyPicker(select, button, menu) {
       select.replaceChildren();
       menu.replaceChildren();
       for (const choice of choices) {
-        const {name, value, label, score} = choice;
+        const {name, value, label, score, needsRestart} = choice;
         const option = new Option(label, value);
         const row = document.createElement("button");
         row.type = "button";
@@ -102,7 +106,14 @@ function createStrategyPicker(select, button, menu) {
         row.dataset.value = value;
         row.dataset.name = name;
         row.textContent = label;
-        if (score) {
+        row.classList.toggle("breadth-strategy", name === BREADTH_STRATEGY);
+        if (needsRestart) {
+          option.disabled = true;
+          row.setAttribute("aria-disabled", "true");
+          const note = document.createElement("small");
+          note.textContent = "Restart Market Lab to enable";
+          row.append(note);
+        } else if (score) {
           option.dataset.exit = score.exit_mode || "rr3_40";
           const badge = document.createElement("span");
           badge.className = "rank-badge rank-" + score.rank;
@@ -132,6 +143,7 @@ function createStrategyPicker(select, button, menu) {
     for (const row of rows()) row.setAttribute("aria-checked", String(row.dataset.value === value));
     const label = select.selectedOptions[0]?.text || "Choose strategy";
     button.textContent = label + " ▾";
+    button.classList.toggle("breadth-strategy", value === BREADTH_STRATEGY);
     button.setAttribute("aria-label", "Strategy, " + label);
   }
   return {render, close};
@@ -148,11 +160,11 @@ function renderStockRanking(status, enabled, result) {
   } else if (!Array.isArray(ranks)) {
     detail = result.note || "Rankings are unavailable.";
   } else if (ranks.length === 0) {
-    detail = "No strategy reached 3 closed trades under the 3R / 40-session exit.";
+    detail = "No strategy reached 3 closed trades under its ranking exit.";
   } else if (ranks.length < 5) {
-    detail = `${ranks.length} of 5 shown. Each strategy needs 3 closed trades under the 3R / 40-session exit.`;
+    detail = `${ranks.length} of 5 shown. Each strategy needs 3 closed trades under its ranking exit.`;
   } else {
-    detail = "Ranked by average net R after costs under the 3R / 40-session exit.";
+    detail = "Ranked by average net R after costs. Market-wide dip uses its ATR exit. Other rules use 3R / 40 sessions.";
   }
   const message = "Top 5 swing strategies · " + detail +
     (ranks?.some(row => row.open_trade) ? " Open badges use the ranked exit and completed daily candles." : "");
@@ -190,6 +202,10 @@ function renderOpenSwingTrade(result, trade) {
     <div><span>${closed ? "Closed" : "Open"} · Simulated ${direction}</span><small>${closed ? "Exited" : "As of"} ${date(asOf)}${result.history_stale && !closed ? " · Daily data is behind" : ""}</small></div>
     <div><strong data-return="${Math.sign(Number(trade.pct) || 0)}">${net}</strong><small>${closed ? "Net return after costs" : "Open return after costs"}</small></div>
   </div>
+  <section aria-label="Trade price history">
+    <div class="trade-price-heading"><h3>Price by session</h3><small class="trade-price-readout"></small></div>
+    <div class="trade-price-chart" role="img" aria-label="Stock price by session with a dashed line at the entry price" hidden></div>
+  </section>
   ${group("Timing", [
     ["Signal at close", trade.signal_date ? date(trade.signal_date) : "—"],
     ["Entry at open", date(trade.entry_date || trade.t_in)],
@@ -202,10 +218,11 @@ function renderOpenSwingTrade(result, trade) {
   <p class="trade-detail-note">${closed ? "This completed trade includes estimated costs and the selected exit rule." : "The entry session counts toward time held. The exit rule can close the trade sooner."}</p>`;
 }
 
-function showOpenSwingTrade(container, row, result, trade) {
+function showOpenSwingTrade(container, row, result, trade, chartData) {
   if (container.querySelector(".open-trade-dialog")) return;
   const dialog = document.createElement("dialog");
   dialog.className = "open-trade-dialog";
+  dialog.classList.toggle("breadth-strategy", result.strat === BREADTH_STRATEGY);
   const closed = trade?.status === "CLOSED";
   const title = closed ? "Historical trade details" : "Open trade details";
   dialog.setAttribute("aria-label", title);
@@ -231,6 +248,7 @@ function showOpenSwingTrade(container, row, result, trade) {
   }, {once: true});
   container.append(dialog);
   dialog.showModal();
+  drawSwingTradePrice(dialog, result, trade, chartData);
 }
 
 function renderOpenRanked(host, stock, result, choose) {
@@ -260,7 +278,7 @@ function renderOpenRanked(host, stock, result, choose) {
   const count = opens.length === 1 ? "1 open simulated trade" : opens.length + " open simulated trades";
   button.textContent = opens.length ? "● " + count : "No open simulated trades";
   if (result.history_stale) button.textContent += " · Last data " + result.as_of;
-  button.title = "Checks all strategies at the daily close on " + result.as_of + " · 3R or 40 sessions";
+  button.title = "Checks all strategies at the daily close on " + result.as_of;
   if (!opens.length) return;
   const picks = opens.filter(row => row.pick);
   const today = opens.filter(row => row.opened_today);
@@ -279,7 +297,8 @@ function renderOpenRanked(host, stock, result, choose) {
     const score = row.avgR == null ? "" : " · " + (row.avgR > 0 ? "+" : "") + row.avgR + "R";
     action.textContent = prefix + row.strategy + score + (row.opened_today ? " · Today" : "");
     if (row.opened_today) action.className = "entered-today";
-    action.title = row.entry_date ? "Entry " + row.entry_date + " · " + row.trades + " closed trades · 3R or 40 sessions" : button.title;
+    action.classList.toggle("breadth-strategy", row.strategy === BREADTH_STRATEGY);
+    action.title = row.entry_date ? "Entry " + row.entry_date + " · " + row.trades + " closed trades · " + (row.exit || "3R or 40 sessions") : button.title;
     action.onclick = () => {
       if (!choices.hidden) toggle();
       button.focus();
@@ -315,7 +334,7 @@ function renderOpenRanked(host, stock, result, choose) {
     (picks.length ? "Picks ranked by average net R with 3+ closed trades." :
       "Each open strategy has fewer than 3 closed trades.") +
     (recent.length ? " Recent entries are unranked." : "") +
-    " · 3R or 40 sessions · Daily close " + result.as_of;
+    " · Daily close " + result.as_of;
   if (!("pick" in opens[0])) note.textContent = "Restart Market Lab to load open strategy picks and entry dates.";
   host.append(summary, note, choices);
   function toggle() {

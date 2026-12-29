@@ -29,6 +29,22 @@ const RadarAlerts = (() => {
 
   function current(live) {
     const rows = [];
+    for (const book of [live.opportunities?.book, live.opportunities?.compound?.book]) {
+      if (!book || book.as_of !== live.session) continue;
+      const compound = book.mode === "compound";
+      const changes = [...book.pending, ...Object.values(book.held).filter(p => p.opened === live.session),
+                       ...book.exits.filter(p => p.closed === live.session)];
+      for (const p of changes) {
+        const event = p.closed ? "Exit" : p.opened ? "Entry" : "Queued";
+        const label = "Paper " + event.toLowerCase();
+        const type = p.closed && p.pnl < 0 ? "risk" : "signal";
+        const detail = p.closed ? p.reason + " · ₹" + p.pnl + " net" : p.opened ?
+          p.qty + " shares at ₹" + p.entry.toFixed(2) : "Next open · budget ₹" + p.budget;
+        rows.push({sym:p.sym, strategy:compound ? "Swing · ₹3 lakh reinvestment" : "Swing · ₹1 lakh withdrawals", paper:true, time:live.time,
+          session:live.session, detail, score:"Simulation only",
+          flags:[{type,label,key:[compound ? "compound" : "paper",p.sym,event,live.session].join("|")}]});
+      }
+    }
     for (const row of [...live.signals, ...live.recent, ...live.forming, ...live.open]) {
       if (row.as_of !== live.session) continue;
       let flags = warnings(row);

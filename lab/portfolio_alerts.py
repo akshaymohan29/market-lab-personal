@@ -35,7 +35,7 @@ def collect(result, near):
         status = plan["status"]
         alert = {"name": row["name"], "symbol": row["symbol"], "note": plan["note"],
                  "date": plan.get("through")}
-        if row["kind"] in ("fund", "other"):
+        if row["kind"] in ("fund", "other", "bse"):
             counts["other"] += 1
             continue
         if status == "Exit condition met":

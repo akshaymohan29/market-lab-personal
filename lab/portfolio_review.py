@@ -6,7 +6,7 @@ from statistics import mean
 import numpy as np
 
 from sm import data_control as DC
-from . import bars, capital, portfolio_import, swing, swing_an, swing_live
+from . import bars, capital, portfolio_import, portfolio_prices, swing, swing_an, swing_live
 
 MAX_ROWS = 100
 PLAN_EXIT = "rr3_40"
@@ -154,7 +154,7 @@ def comparisons(sym, frame, nifty):
     return output
 
 
-def analyse(body, *, include_comparisons=True):
+def analyse(body, *, include_comparisons=True, exchange_closes=False):
     if body.get("confirmed") is not True:
         raise ValueError("Confirm the extracted quantities and prices before running the review.")
     rows, source = body.get("rows"), body.get("source")
@@ -169,6 +169,11 @@ def analyse(body, *, include_comparisons=True):
     sessions = [] if reference is None else list(reference.index.date)
     nifty = swing.nifty_table().loc[:as_of] if include_comparisons and sessions else None
     suggestions = portfolio_import.symbol_suggestions()
+    prices, missing = {}, []
+    if exchange_closes and source == "daily":
+        exchanges = {"BSE" if row["kind"] == "bse" else "NSE" for row in rows
+                     if row["kind"] in ("equity", "fund", "bse") and row.get("symbol")}
+        prices, missing = portfolio_prices.closes(as_of, exchanges)
     marks, cost_total, marked_cost = [], Decimal(0), Decimal(0)
     results, evidence, seen = [], [], set()
     for i, row in enumerate(rows, 1):
@@ -182,11 +187,15 @@ def analyse(body, *, include_comparisons=True):
             raise ValueError(f"Holding {i} duplicates another row. Check overlapping screenshots or combine the shares and average cost.")
         seen.add(key)
         suggested = suggestions.get(portfolio_import.normal_name(name))
-        conflict = bool(sym and suggested and suggested != sym)
-        frame = completed(sym, as_of) if sym and not conflict else None
+        conflict = bool(kind != "bse" and sym and suggested and suggested != sym)
+        frame = completed(sym, as_of) if sym and not conflict and kind != "bse" else None
         latest = None if frame is None or frame.empty else frame.index[-1].date()
         price = photo_price if source == "snapshot" else (
             Decimal(str(frame.close.iloc[-1])) if latest == as_of else None)
+        exchange = "BSE" if kind == "bse" else "NSE"
+        quote = prices.get(exchange, {}).get(sym) if kind in ("equity", "fund", "bse") and not conflict else None
+        if quote is not None:
+            price, latest = Decimal(str(quote)), as_of
         cost = capital.money(quantity * average)
         value = capital.money(quantity * price) if price is not None and price.is_finite() and price > 0 else None
         cost_total += cost
@@ -201,14 +210,15 @@ def analyse(body, *, include_comparisons=True):
                 evidence.extend(comparisons(sym, frame, nifty))
         else:
             note = ("Confirm an NSE cash-equity ticker to apply a swing plan." if kind == "unknown" or not sym
-                    else "Swing rules in this view apply to cash equities.")
+                    else "Swing rules in this view apply to NSE cash equities.")
             verdict = {"status": "Review plan", "note": note}
         price_date = captured if source == "snapshot" else latest
         results.append({"name": name, "symbol": sym, "kind": kind, "quantity": int(quantity), "average": float(average),
                         "price": float(price) if value is not None else None, "cost": float(cost),
                         "value": float(value) if value is not None else None,
                         "pnl": float(value - cost) if value is not None else None,
-                        "price_date": price_date.isoformat() if price_date else None, "review": verdict})
+                        "price_date": price_date.isoformat() if price_date else None, "review": verdict,
+                        "price_source": exchange if quote is not None else source})
     net_value = sum(marks, Decimal(0))
     for row in results:
         row["weight"] = round(100 * row["value"] / float(net_value), 2) if row["value"] is not None and net_value else None
@@ -216,7 +226,7 @@ def analyse(body, *, include_comparisons=True):
             "priced": len(marks), "value": float(net_value) if marks else None, "cost": float(cost_total),
             "pnl": float(net_value - marked_cost) if marks else None,
             "return_pct": float(capital.money((net_value - marked_cost) * 100 / marked_cost)) if marked_cost else None,
-            "strategies": evidence}
+            "strategies": evidence, "missing_exchanges": missing}
 
 
 def _holding(row):
@@ -230,7 +240,9 @@ def _holding(row):
         raise ValueError("Use a stock or fund ticker without an exchange suffix.")
     kind = row.get("kind", "unknown")
     plan = row.get("plan") or {}
-    if kind not in ("equity", "fund", "other", "unknown") or not isinstance(plan, dict):
+    if kind == "bse" and (len(sym) != 6 or not sym.isdigit()):
+        raise ValueError("Use a six-digit BSE scrip code.")
+    if kind not in ("equity", "fund", "other", "unknown", "bse") or not isinstance(plan, dict):
         raise ValueError("Confirm the instrument type and plan.")
     return (name.strip() or sym, sym, kind, number(row.get("quantity"), whole=True), number(row.get("average")),
             number(row.get("price"), optional=True), plan)
