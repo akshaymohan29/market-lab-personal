@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <script src="/theme.js?v=shared"></script><title>Market Lab</title>
-<script src="/strategy-picker.js?v=remember-versions"></script>
+<script src="/strategy-picker.js?v=signal-details"></script>
 <script src="/swing-chart.js?v=growth-revision"></script>
 <script src="/price-extremes.js?v=listing-archive"></script>
 <script src="/capital.js"></script>
@@ -307,7 +307,7 @@ async function mount(hostId, url) {
     .replace(/:root/g, ":host").replace(/html,body\{/g, ":host{display:block;");
   const code = [...doc.querySelectorAll("script:not([src])")].map(s => s.textContent);
   doc.querySelectorAll("script").forEach(s => s.remove());
-  root.innerHTML = `<link rel="stylesheet" href="/trade-details.css?v=20261221-price-history"><style>${css}</style><link rel="stylesheet" href="/theme.css?v=shared">` + doc.body.innerHTML;
+  root.innerHTML = `<link rel="stylesheet" href="/trade-details.css?v=signal-details"><style>${css}</style><link rel="stylesheet" href="/theme.css?v=shared">` + doc.body.innerHTML;
   // its code looks things up in its own part only
   const scoped = new Proxy(document, {get(t, p) {
     if (p === "getElementById") return id => root.getElementById(id);

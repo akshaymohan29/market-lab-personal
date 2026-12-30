@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <script src="/theme.js?v=shared"></script><title>Sector Map</title>
-<link rel="stylesheet" href="/trade-details.css?v=20261221-price-history">
-<script src="/strategy-picker.js?v=remember-versions"></script>
+<link rel="stylesheet" href="/trade-details.css?v=signal-details">
+<script src="/strategy-picker.js?v=signal-details"></script>
 <script src="/swing-chart.js?v=growth-revision"></script>
 <script src="/price-extremes.js?v=listing-archive"></script>
 <script src="/capital.js"></script>
@@ -1056,12 +1056,14 @@ function tpanel() {
     ${TR.strat === BREADTH_STRATEGY ? breadthScore(s) : `<div class="ts"><div>Trades<b>${s.n || 0}</b></div><div>Win rate<b>${s.win != null ? s.win + "%" : "–"}</b></div><div>Net<b class="${(s.totR || 0) >= 0 ? "up" : "down"}">${(s.totR || 0) > 0 ? "+" : ""}${s.totR || 0}R</b></div></div>`}
     ${TR.swing ? `<div class="ts"><div>Sum of trades<b class="${(s.pct || 0) >= 0 ? "up" : "down"}">${(s.pct || 0) > 0 ? "+" : ""}${s.pct || 0}%</b></div><div>Avg / trade<b class="${(s.avgR || 0) >= 0 ? "up" : "down"}">${s.avgR != null ? (s.avgR > 0 ? "+" : "") + s.avgR + "R" : "–"}</b></div><div>Avg hold<b>${hold != null ? hold + "d" : "–"}</b></div></div>` : ""}
     <div class="tt trade-history-heading"><span>Trade history</span><span>${s.n || 0} closed</span></div>
-    <div class="tl" id="chart-trade-history" role="region" aria-label="Trade history" tabindex="0">${list.map(([t, i]) => `<div class="tr ${t.status !== "CLOSED" ? "live" : ""}" data-i="${i}"><span>${tm(t.t_in)} <b class="${t.side > 0 ? "up" : "down"}">${t.side > 0 ? "LONG" : "SHORT"}</b></span><span>${t.status === "CLOSED" ? `${t.p_in} → ${t.p_out} <b class="${t.R > 0 ? "up" : "down"}">${t.R > 0 ? "+" : ""}${t.R}R${t.pct != null ? ` ${t.pct > 0 ? "+" : ""}${t.pct}%` : ""}</b>${tradeGoalLabel(t)}${TR.swing ? ' <button type="button" class="open-trade-action historical-trade-action" aria-haspopup="dialog">View details</button>' : ""}` : `<b style="color:#2563eb">${t.status}</b> ${t.p_in} · SL ${t.stop}${t.status === "OPEN" && TR.swing ? ' <button type="button" class="open-trade-action" aria-haspopup="dialog">View details</button>' : ""}`}</span></div>`).join("") || `<div class="muted" style="font-size:11px;margin:4px 0">No simulated trades for ${esc(MSYM)} with this strategy and exit.</div>`}</div>
+    <div class="tl" id="chart-trade-history" role="region" aria-label="Trade history" tabindex="0">${list.map(([t, i]) => `<div class="tr ${t.status !== "CLOSED" ? "live" : ""}" data-i="${i}"><span>${tm(t.t_in)} <b class="${t.side > 0 ? "up" : "down"}">${t.side > 0 ? "LONG" : "SHORT"}</b></span><span>${t.status === "CLOSED" ? `${t.p_in} → ${t.p_out} <b class="${t.R > 0 ? "up" : "down"}">${t.R > 0 ? "+" : ""}${t.R}R${t.pct != null ? ` ${t.pct > 0 ? "+" : ""}${t.pct}%` : ""}</b>${tradeGoalLabel(t)}${TR.swing ? ' <button type="button" class="open-trade-action historical-trade-action" aria-haspopup="dialog">View details</button>' : ""}` : `<b style="color:#2563eb">${t.status}</b> ${t.p_in} · SL ${t.stop}${TR.swing && ["OPEN", "SIGNAL"].includes(t.status) ? ` <button type="button" class="open-trade-action${t.status === "SIGNAL" ? " signal-trade-action" : ""}" aria-haspopup="dialog" aria-label="View ${t.status === "SIGNAL" ? "signal" : "open trade"} details">View details</button>` : ""}`}</span></div>`).join("") || `<div class="muted" style="font-size:11px;margin:4px 0">No simulated trades for ${esc(MSYM)} with this strategy and exit.</div>`}</div>
     ${TR.swing ? "" : `<div class="warn">Nifty intraday: paper trading only. It was about break-even over 3 years after costs.</div>`}`;
   el.querySelectorAll(".tr").forEach(r => {
     const t = TR.trades[+r.dataset.i];
     const details = r.querySelector(".open-trade-action");
+    const signal = TR.swing && t.status === "SIGNAL";
     if (details) {
+      if (signal) details.onkeydown = signalDetailsKeydown;
       details.onclick = event => {
         event.stopPropagation();
         showOpenSwingTrade($("modal"), details, TR, t, MD);
@@ -1070,14 +1072,26 @@ function tpanel() {
       const jump = document.createElement("button");
       jump.type = "button";
       jump.className = "open-trade-jump";
-      jump.title = "Show trade on chart";
+      jump.title = signal ? "View signal details" : "Show trade on chart";
+      if (signal) {
+        jump.setAttribute("aria-label", "View signal details from " + tm(t.t_in));
+        jump.onkeydown = signalDetailsKeydown;
+      }
       jump.append(...date.childNodes);
       date.append(jump);
     }
     const entry = tradeBar(t.t_in);
     if (MD && MD.candles.length && entry < MD.candles[0].time) { r.style.opacity = .55; r.title = "Older than this chart's history"; }
     r.onmouseenter = () => { TH = t; }; r.onmouseleave = () => { TH = null; };
-    r.onclick = () => { if (!tradesMatchChart() || !MD.candles.length || entry < MD.candles[0].time) return; const k = MD.candles.findIndex(c => c.time >= entry); if (k >= 0) MC.timeScale().setVisibleLogicalRange({from: k - 60, to: k + 60}); };
+    r.onclick = event => {
+      if (signal) {
+        showOpenSwingTrade($("modal"), event.target.closest("button") || details, TR, t, MD);
+        return;
+      }
+      if (!tradesMatchChart() || !MD.candles.length || entry < MD.candles[0].time) return;
+      const k = MD.candles.findIndex(c => c.time >= entry);
+      if (k >= 0) MC.timeScale().setVisibleLogicalRange({from: k - 60, to: k + 60});
+    };
   });
 }
 

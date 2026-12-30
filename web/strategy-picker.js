@@ -234,11 +234,44 @@ function renderOpenSwingTrade(result, trade) {
     if (value == null) return "—";
     const pct = fromEntry ? movePct(value) : null;
     const color = pct == null ? "" : Number.parseFloat(pct) >= 0 ? "up" : "down";
-    return `${price(value)}${pct == null ? "" : ` <small class="level-pct ${color}">${pct} vs entry</small>`}`;
+    return `${price(value)}${pct == null ? "" : ` <small class="level-pct ${color}">${pct} vs ${trade.status === "SIGNAL" ? "estimate" : "entry"}</small>`}`;
   };
   const group = (title, fields) => `<section><h3>${title}</h3><dl>
     ${fields.map(([label, value]) => `<div><dt>${label}</dt><dd>${value}</dd></div>`).join("")}
     </dl></section>`;
+  if (trade.status === "SIGNAL") {
+    const escape = value => String(value ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;"})[c]);
+    const entry = Number(trade.p_in), risk = (entry - Number(trade.stop)) * (trade.side < 0 ? -1 : 1);
+    const reward = trade.target == null ? null : (Number(trade.target) - entry) * (trade.side < 0 ? -1 : 1);
+    const validRisk = Number.isFinite(entry) && entry > 0 && Number.isFinite(risk) && risk > 0;
+    const ratio = validRisk && Number.isFinite(reward) && reward > 0 ? (reward / risk).toFixed(2) : null;
+    const signalDate = date(trade.signal_date || trade.t_in);
+    const title = result.history_stale ? "Historical signal" : result.state?.entry_session_started ? "Awaiting daily replay" : "Signal pending";
+    const context = [];
+    if (typeof trade.mkt_up === "boolean") context.push(["Nifty trend", trade.mkt_up ? "Above its 200-day average" : "Below its 200-day average"]);
+    if (Number.isFinite(trade.rs63)) context.push(["63-session strength vs Nifty", (trade.rs63 > 0 ? "+" : "") + trade.rs63 + " pp"]);
+    if (trade.setup_label && Number.isFinite(trade.setup_level) && trade.setup_level > 0) context.push(["Setup reference", escape(trade.setup_label) + " · " + price(trade.setup_level)]);
+    return `<div class="trade-detail-summary">
+      <div><span>${title} · Simulated ${direction}</span><small>Signal at close ${signalDate}</small></div>
+      <div><strong>Entry pending</strong><small>Return pending</small></div>
+    </div>
+    ${group("Timing", [
+      ["Signal at close", signalDate],
+      ["Entry status", result.history_stale || result.state?.entry_session_started ? "Awaiting updated daily data" : "Next trading session open"],
+    ])}
+    ${group("Estimated levels", [
+      ["Estimated entry · signal close", priceLevel(trade.p_in, {fromEntry:false})],
+      ["Initial stop", priceLevel(trade.stop)],
+      ["Estimated target", trade.target == null ? "No fixed target" : priceLevel(trade.target)],
+      ["Planned risk / share", (validRisk ? price(risk) : "—") + (ratio ? ` <small class="level-pct">${ratio} : 1 reward/risk</small>` : "")],
+    ])}
+    ${group("Trade plan", [
+      ["Entry rule", "Next trading session open"],
+      ["Exit rule", escape(swingExitLabel(result.exit, result.exit_name) || result.exit || "Default exit")],
+    ])}
+    ${context.length ? group("Signal context", context) : ""}
+    <p class="trade-detail-note">Entry is still pending. Estimates use the signal close; the next opening price can change the trade levels. Returns and holding time begin after a simulated fill.</p>`;
+  }
   const net = trade.pct == null ? "—" : `${trade.pct > 0 ? "+" : ""}${trade.pct}%`;
   const asOf = closed ? (trade.t_out ?? result.as_of) : result.as_of;
   return `<div class="trade-detail-summary">
@@ -265,13 +298,22 @@ function renderOpenSwingTrade(result, trade) {
   <p class="trade-detail-note">${closed ? "This completed trade includes estimated costs and the selected exit rule." : "The entry session counts toward time held. The exit rule can close the trade sooner."}</p>`;
 }
 
+function signalDetailsKeydown(event) {
+  // Consume Enter before the newly focused dialog Close button can submit.
+  if (event.key === "Enter") {
+    event.preventDefault();
+    event.stopPropagation();
+    event.currentTarget.click();
+  }
+}
+
 function showOpenSwingTrade(container, row, result, trade, chartData) {
   if (container.querySelector(".open-trade-dialog")) return;
   const dialog = document.createElement("dialog");
   dialog.className = "open-trade-dialog";
   dialog.classList.toggle("breadth-strategy", result.strat === BREADTH_STRATEGY);
   const closed = trade?.status === "CLOSED";
-  const title = closed ? "Historical trade details" : "Open trade details";
+  const title = trade?.status === "SIGNAL" ? "Signal details" : closed ? "Historical trade details" : "Open trade details";
   dialog.setAttribute("aria-label", title);
   const syncTheme = () => { dialog.dataset.theme = document.documentElement.classList.contains("dark") ? "dark" : "light"; };
   syncTheme();
@@ -298,7 +340,7 @@ function showOpenSwingTrade(container, row, result, trade, chartData) {
   }, {once: true});
   container.append(dialog);
   dialog.showModal();
-  drawSwingTradePrice(dialog, result, trade, chartData);
+  if (trade?.status !== "SIGNAL") drawSwingTradePrice(dialog, result, trade, chartData);
 }
 
 function renderOpenRanked(host, stock, result, choose) {

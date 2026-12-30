@@ -14,6 +14,34 @@ const midnight = Date.parse("2026-12-16T00:00:00+05:30") / 1000;
 const morning = midnight + 9 * 3600 + 15 * 60;
 const sessions = new Map([[swingSession(midnight), midnight]]);
 
+test("pending signal details show estimates without inventing an entry or a return", () => {
+  const {renderOpenSwingTrade} = runInNewContext(source + "\n({renderOpenSwingTrade})");
+  const signal = {status:"SIGNAL", side:1, signal_date:"2026-12-30", t_in:morning,
+    p_in:383.8, stop:364.76, target:440.92, mkt_up:true, rs63:12.5};
+  const result = {sym:"NYKAA", strat:"Example strategy", exit:"rr3_40", exit_name:"3R or 40 days", as_of:"2026-12-30", state:{state:"SIGNAL"}};
+  const html = renderOpenSwingTrade(result, signal);
+  for (const text of ["Signal pending", "Entry pending", "Return pending", "30 Dec 2026", "Next trading session open", "₹383.80", "₹364.76", "₹440.92", "₹19.04", "3.00 : 1", "3R or 40 days", "+12.5 pp", "vs estimate"])
+    assert.ok(html.includes(text),text);
+  assert.doesNotMatch(html, /Open · Simulated|Entry at open|Open return after costs|Net return after costs|Sessions held|Price by session|data-return=/);
+});
+
+test("historical signals and delayed replay remain unconfirmed and optional levels stay optional", () => {
+  const {renderOpenSwingTrade} = runInNewContext(source + "\n({renderOpenSwingTrade})");
+  const signal = {status:"SIGNAL", side:1, signal_date:"2026-12-30", p_in:100, stop:95, target:null};
+  const result = {strat:"Bull flag", exit:"trail3", exit_name:"3-ATR trailing stop", as_of:"2026-12-30"};
+  const stale = renderOpenSwingTrade({...result,history_stale:true}, signal);
+  assert.match(stale,/Historical signal/);
+  assert.match(stale,/Awaiting updated daily data/);
+  assert.match(stale,/No fixed target/);
+  assert.doesNotMatch(stale,/NaN|undefined|Invalid Date|Latest close|Sessions until time exit/);
+  const delayed = renderOpenSwingTrade({...result,state:{entry_session_started:true}},signal);
+  assert.match(delayed,/Awaiting daily replay/);
+  assert.match(delayed,/Entry pending/);
+  const unsafe = renderOpenSwingTrade({...result,exit_name:'<img src=x onerror=alert(1)>'},signal);
+  assert.doesNotMatch(unsafe,/<img/);
+  assert.match(unsafe,/&lt;img/);
+});
+
 test("returning to a strategy preserves its selected version ahead of the ranked exit", () => {
   const {createStrategyExitMemory, BREADTH_STRATEGY} = runInNewContext(source + "\n({createStrategyExitMemory, BREADTH_STRATEGY})");
   const memory = createStrategyExitMemory();

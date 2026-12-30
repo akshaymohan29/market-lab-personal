@@ -131,6 +131,7 @@ same panel at any time.
   **SIGNAL** marks the signal close while the next opening price is unknown. **OPEN** shows the simulated
   entry and initial stop, plus a target when the selected exit uses one. **FORMING** is a VCP preview.
   **View details → Price by session** plots each completed daily close during the trade. The dashed line marks entry. Hover to see the date, price and signed percentage move from entry before costs. A closed trade's line ends at its recorded simulated exit fill. The return summary above the graph includes modeled costs.
+  Click a **SIGNAL** row, its date or **View details** to open the pending signal's date, estimated entry, stop, target, risk per share, selected exit and available setup context. Entry and returns remain marked pending until a simulated fill exists.
   New to the chart? Follow the [VCP beginner walkthrough](#vcp-beginner-walkthrough).
   From Upstox Live, **Top 5 in chart history** opens daily history for the selected stock.
 

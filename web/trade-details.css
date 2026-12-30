@@ -79,6 +79,8 @@
   font-weight: 700;
 }
 .tr .open-trade-action:not(.historical-trade-action):hover, .open-ranked .open-trade-action:not(.historical-trade-action):hover { background: #d4f0df; }
+.tr .open-trade-action.signal-trade-action { color: var(--blue, #2563eb); background: #edf4ff; border-color: #95b6eb; }
+.tr .open-trade-action.signal-trade-action:hover { background: #e1ebff; }
 .open-trade-jump:hover { text-decoration: underline; }
 .open-trade-action:focus-visible, .open-trade-jump:focus-visible { outline: 2px solid var(--blue, #2563eb); outline-offset: 2px; }
 
