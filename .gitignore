@@ -13,6 +13,7 @@ secrets.json
 
 # Generated stock price caches remain local; the server fetches them as needed.
 /web/price-extremes/
+/web/listing-prices/
 
 # Rebuild the native app from macos/; keep the installed bundle on this computer.
 /MarketLab.app/

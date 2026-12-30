@@ -58,3 +58,31 @@ test("old running servers use the saved snapshot for the same stock only", async
   assert.deepEqual(urls, ["/api/research/extremes?sym=PARAS", "/price-extremes/PARAS.json"]);
   assert.equal((await helper.load("TCS")).status, "unavailable");
 });
+
+test("a legacy null listing price uses the separately verified listing-day record", async () => {
+  const older = {...record, sym:"YESBANK", scope:"recorded", listing_price:null,
+    coverage:{start:"2010-01-04", end:"2026-12-29", listing:"2005-07-12"}};
+  const urls = [];
+  const helper = ui(async url => {
+    urls.push(url);
+    return {ok:true, json:async () => url.startsWith("/api/") ? older :
+      {sym:"YESBANK", version:2, date:"2005-07-12", status:"ready", price:65.9}};
+  });
+  const result = await helper.load("YESBANK");
+  assert.equal(result.listing_price.price, 65.9);
+  assert.equal(result.coverage.start, "2010-01-04");
+  assert.equal(result.scope, "recorded");
+  assert.deepEqual(urls, ["/api/research/extremes?sym=YESBANK", "/listing-prices/YESBANK.json"]);
+  assert.match(helper.render(result), /Listing price<b>₹65\.90/);
+});
+
+test("archive fallbacks reject a different stock, listing date or invalid price", async () => {
+  const older = {...record, listing_price:null};
+  const verified = {sym:"PARAS", version:2, date:"2021-10-01", status:"ready", price:469};
+  for (const listing of [{...verified,sym:"OTHER"}, {...verified,date:"2021-10-04"}, {...verified,price:0}]) {
+    const helper = ui(async url => ({ok:true, json:async () => url.startsWith("/api/") ? older : listing}));
+    assert.equal((await helper.load("PARAS")).listing_price, null);
+  }
+  assert.match(ui().render({...older,listing_price_status:"temporarily_unavailable"}), /Listing archive temporarily unavailable/);
+  assert.match(ui().render({...older,listing_price_status:"not_found"}), /No listing-day trading record found/);
+});

@@ -1,9 +1,12 @@
 """Daily NSE price records, normalized for exchange-reported splits and bonuses."""
 
 import argparse
+import csv
+import io
 import json
 import re
 import time
+import zipfile
 from datetime import date, datetime, timedelta
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from pathlib import Path
@@ -17,6 +20,8 @@ CACHE = market.DATA / "research" / "price-extremes"
 PUBLIC = Path(__file__).resolve().parents[1] / "web" / "price-extremes"
 TTL = 20 * 60
 NSE = "https://www.nseindia.com/api/"
+LISTING_VERSION = 2
+SYMBOL_CHANGES = "https://nsearchives.nseindia.com/content/equities/symbolchange.csv"
 
 
 def day(value):
@@ -111,6 +116,132 @@ def write(path, data):
     Path(out.name).replace(path)
 
 
+def archive_url(listed):
+    if listed >= date(2024, 7, 8):
+        return "https://nsearchives.nseindia.com/content/cm/BhavCopy_NSE_CM_0_0_0_" + listed.strftime("%Y%m%d") + "_F_0000.csv.zip"
+    stamp = listed.strftime("%d%b%Y").upper()
+    return f"https://nsearchives.nseindia.com/content/historical/EQUITIES/{listed.year}/{stamp[2:5]}/cm{stamp}bhav.csv.zip"
+
+
+def listing_rows(listed):
+    """One immutable daily exchange file, shared by stocks listed on that date."""
+    cached = CACHE / "listing-days" / (str(listed) + ".json")
+    with bars.bar_lock("NSE", "listing-" + str(listed)):
+        if cached.exists():
+            return json.loads(cached.read_text())["rows"]
+        raw = market.get(archive_url(listed), 10)
+        with zipfile.ZipFile(io.BytesIO(raw)) as archive:
+            members = [info for info in archive.infolist() if info.filename.lower().endswith(".csv")]
+            if len(members) != 1 or members[0].file_size > 10_000_000:
+                raise ValueError("Unexpected NSE listing-day archive.")
+            text = archive.read(members[0]).decode("utf-8-sig")
+        rows = [{key.strip().upper(): value.strip() for key, value in row.items() if key and isinstance(value, str)}
+                for row in csv.DictReader(io.StringIO(text))]
+        if not rows:
+            raise ValueError("The NSE listing-day archive is empty.")
+        write(cached, dict(date=str(listed), rows=rows))
+        return rows
+
+
+def symbol_at_listing(symbol, listed):
+    cached = CACHE / "symbol-changes.json"
+    with bars.bar_lock("NSE", "symbol-changes"):
+        if cached.exists() and time.time() - cached.stat().st_mtime < 7 * 86400:
+            changes = json.loads(cached.read_text())
+        else:
+            text = market.get(SYMBOL_CHANGES, 8).decode("utf-8-sig")
+            changes = list(csv.DictReader(io.StringIO(text)))
+            write(cached, changes)
+    dated = []
+    for row in changes:
+        try:
+            dated.append((day(row["EFFECTIVE DATE"].strip()), row))
+        except (KeyError, ValueError):
+            continue
+    for when, row in sorted(dated, key=lambda item: item[0], reverse=True):
+        if when > listed and row["NEW SYMBOL"].strip().upper() == symbol:
+            symbol = row["OLD SYMBOL"].strip().upper()
+    return symbol
+
+
+def archive_listing_price(symbol, listed):
+    rows = listing_rows(listed)
+
+    def matching(ticker):
+        matches = []
+        series = ("EQ", "BE", "BZ", "SM", "ST")
+        for row in rows:
+            if row.get("SYMBOL", row.get("TCKRSYMB")) != ticker:
+                continue
+            group = row.get("SERIES", row.get("SCTYSRS"))
+            stamp = row.get("TIMESTAMP", row.get("TRADDT"))
+            if group not in series or not stamp or day(stamp) != listed:
+                continue
+            opening = number(row.get("OPEN", row.get("OPNPRIC")))
+            high = number(row.get("HIGH", row.get("HGHPRIC")))
+            low = number(row.get("LOW", row.get("LWPRIC")))
+            volume = number(row.get("TOTTRDQTY", row.get("TTLTRADGVOL")))
+            if None in (opening, high, low) or not (0 < low <= opening <= high) or volume == 0:
+                continue
+            matches.append((series.index(group), opening, group))
+        return matches
+
+    ticker = symbol
+    matches = matching(ticker)
+    if not matches:
+        ticker = symbol_at_listing(symbol, listed)
+        matches = matching(ticker) if ticker != symbol else []
+    if not matches:
+        raise LookupError("No trading record on the stated NSE listing date.")
+    priority = min(item[0] for item in matches)
+    selected = [item for item in matches if item[0] == priority]
+    if len({item[1] for item in selected}) != 1:
+        raise ValueError("Conflicting NSE listing-day opening prices.")
+    _, opening, group = selected[0]
+    return dict(price=float(opening.quantize(Decimal(".01"), rounding=ROUND_HALF_UP)), date=str(listed),
+                source="NSE listing-day bhavcopy", source_url=archive_url(listed), symbol=ticker, series=group)
+
+
+def add_listing_price(result):
+    """Fill missing first-day history independently from the 2010-onward price range."""
+    symbol, listed = result["sym"], day(result["coverage"]["listing"])
+    cached = CACHE / "listing-prices" / (symbol + ".json")
+    opening = result.get("listing_price")
+    saved = None
+    if cached.exists():
+        saved = json.loads(cached.read_text())
+        if (saved.get("version") != LISTING_VERSION or saved.get("sym") != symbol or
+                saved.get("date") != str(listed) or
+                saved.get("status") not in ("ready", "not_found", "temporarily_unavailable") or
+                (saved.get("status") == "ready" and (number(saved.get("price")) or 0) <= 0)):
+            saved = None
+    if opening and opening.get("date") == str(listed) and (number(opening.get("price")) or 0) > 0:
+        record = dict(status="ready", price=float(number(opening["price"])), date=str(listed),
+                      source=result["source"], source_url=result["source_url"])
+    elif saved and (saved.get("status") == "ready" or time.time() - saved.get("fetched", 0) < TTL):
+        record = saved
+    else:
+        try:
+            record = dict(status="ready", **archive_listing_price(symbol, listed))
+        except KeyError:
+            record = dict(status="temporarily_unavailable", price=None, date=str(listed))
+        except LookupError:
+            record = dict(status="not_found", price=None, date=str(listed))
+        except (OSError, ValueError, csv.Error, zipfile.BadZipFile):
+            record = dict(status="temporarily_unavailable", price=None, date=str(listed))
+    record.update(sym=symbol, version=LISTING_VERSION)
+    record.setdefault("fetched", int(time.time()))
+    write(cached, record)
+    # A separate immutable snapshot also supports a server that has not been restarted yet.
+    write(PUBLIC.parent / "listing-prices" / (symbol + ".json"), record)
+    result["listing_price"] = {key: record[key] for key in ("price", "date")} if record["status"] == "ready" else None
+    result["listing_price_status"] = record["status"]
+    result["listing_price_version"] = LISTING_VERSION
+    if record["status"] == "ready":
+        result["listing_price_source"] = {key: record[key] for key in ("source", "source_url", "symbol", "series") if key in record}
+    return result
+
+
 def report(symbol, fresh=False):
     if not bars.valid_symbol(symbol) or symbol.upper() in bars.INDICES:
         raise ValueError("Choose an NSE stock symbol.")
@@ -119,7 +250,7 @@ def report(symbol, fresh=False):
     with bars.bar_lock(symbol, "price-extremes"):
         if not fresh and cached.exists() and time.time() - cached.stat().st_mtime < TTL:
             saved = json.loads(cached.read_text())
-            if "listing_price" in saved:
+            if saved.get("listing_price_version") == LISTING_VERSION and "listing_price" in saved:
                 return saved
         details = market.get_json(NSE + "NextApi/apiClient/GetQuoteApi?" + urlencode(
             dict(functionName="getSymbolData", marketType="N", series="EQ", symbol=symbol)), 20)
@@ -140,6 +271,7 @@ def report(symbol, fresh=False):
             raise ValueError("Daily price history is unavailable.")
         completed = today if (now.hour, now.minute) >= (15, 30) else today - timedelta(days=1)
         result = summarize(symbol, [row for row in rows if day(row["date"]) <= completed], actions, listed, today)
+        add_listing_price(result)
         result["fetched"] = int(time.time())
         write(cached, result)
         write(PUBLIC / (symbol + ".json"), result)

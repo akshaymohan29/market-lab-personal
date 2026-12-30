@@ -1,6 +1,9 @@
+import csv
+import io
 import json
 import tempfile
 import unittest
+import zipfile
 from datetime import datetime
 from pathlib import Path
 from unittest.mock import patch
@@ -67,7 +70,7 @@ class PriceExtremesTests(unittest.TestCase):
 
     def test_report_fetches_raw_history_skips_incomplete_session_and_caches(self):
         details = {"equityResponse": [{"secInfo": {"listingDate": "01-Jan-2020 00:00:00"}}]}
-        history = {"data": [dict(date="2020-01-01", high=100, low=50),
+        history = {"data": [dict(date="2020-01-01", open=75, high=100, low=50),
                             dict(date="2026-12-30", high=1000, low=1)]}
         now = datetime(2026, 12, 30, 10, 30, tzinfo=p.market.IST)
         with tempfile.TemporaryDirectory() as tmp, patch.object(p, "CACHE", Path(tmp) / "cache"), \
@@ -81,11 +84,14 @@ class PriceExtremesTests(unittest.TestCase):
             self.assertEqual(p.report("TEST"), report)
             self.assertEqual(get.call_count, 3)
             self.assertIn("api.tejhq.dev/v1/ohlcv/nse/TEST", get.call_args.args[0])
-            legacy = {key:value for key,value in report.items() if key != "listing_price"}
-            p.write(p.CACHE / "TEST.json", legacy)
-            get.side_effect = [details, [], history]
-            self.assertIn("listing_price", p.report("TEST"))
-            self.assertEqual(get.call_count, 6)
+            for legacy in ({key:value for key,value in report.items() if key != "listing_price"},
+                           {**report, "listing_price":None, "listing_price_version":1}):
+                p.write(p.CACHE / "TEST.json", legacy)
+                get.side_effect = [details, [], history]
+                migrated = p.report("TEST")
+                self.assertEqual(migrated["listing_price"], dict(price=75, date="2020-01-01"))
+                self.assertEqual(migrated["listing_price_version"], 2)
+            self.assertEqual(get.call_count, 9)
             get.side_effect = [details, [], history]
             with patch.object(p.market, "now_ist", return_value=now.replace(hour=16)):
                 self.assertEqual(p.report("TEST", fresh=True)["high"]["price"], 1000)
@@ -96,6 +102,104 @@ class PriceExtremesTests(unittest.TestCase):
                 with self.subTest(symbol=symbol), self.assertRaises(ValueError):
                     p.report(symbol)
             get.assert_not_called()
+
+
+class ListingArchiveTests(unittest.TestCase):
+    def setUp(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(patch.object(p, "CACHE", root / "cache"))
+        self.enterContext(patch.object(p, "PUBLIC", root / "web" / "price-extremes"))
+
+    @staticmethod
+    def archive(rows):
+        text = io.StringIO()
+        writer = csv.DictWriter(text, fieldnames=list(rows[0]))
+        writer.writeheader()
+        writer.writerows(rows)
+        out = io.BytesIO()
+        with zipfile.ZipFile(out, "w") as archive:
+            archive.writestr("daily.csv", text.getvalue())
+        return out.getvalue()
+
+    @staticmethod
+    def row(symbol="YESBANK", date="12-JUL-2005", opening="65.9", series="EQ"):
+        return dict(SYMBOL=symbol, SERIES=series, OPEN=opening, HIGH="100", LOW="50",
+                    TOTTRDQTY="1000", TIMESTAMP=date)
+
+    def result(self):
+        return p.summarize("YESBANK", [dict(date="2010-01-04", open=500, high=600, low=400)], [],
+                           "2005-07-12", "2026-12-30")
+
+    def test_original_pre2010_open_is_recovered_and_daily_archive_is_reused(self):
+        raw = self.archive([self.row(), self.row(symbol="OTHER", opening="70")])
+        with patch.object(p.market, "get", return_value=raw) as get:
+            result = p.add_listing_price(self.result())
+            self.assertEqual(result["listing_price"], dict(price=65.9, date="2005-07-12"))
+            self.assertEqual(result["scope"], "recorded")
+            self.assertEqual(result["coverage"]["start"], "2010-01-04")
+            self.assertEqual(result["high"]["price"], 600)
+            self.assertEqual(result["listing_price_source"]["source"], "NSE listing-day bhavcopy")
+            self.assertEqual(p.archive_listing_price("OTHER", p.day("2005-07-12"))["price"], 70)
+            self.assertEqual(p.add_listing_price(self.result())["listing_price"], result["listing_price"])
+            get.assert_called_once()
+            self.assertIn("/2005/JUL/cm12JUL2005bhav.csv.zip", get.call_args.args[0])
+        published = json.loads((p.PUBLIC.parent / "listing-prices/YESBANK.json").read_text())
+        self.assertEqual((published["sym"], published["price"], published["version"]), ("YESBANK", 65.9, 2))
+
+    def test_equity_series_takes_priority_and_wrong_dates_or_zero_volume_are_skipped(self):
+        rows = [self.row(symbol="LUPIN", date="10-SEP-2001", opening="80.8", series="BE"),
+                self.row(symbol="LUPIN", date="10-SEP-2001", opening="75"),
+                self.row(symbol="LUPIN", date="11-SEP-2001", opening="90"),
+                {**self.row(symbol="LUPIN", date="10-SEP-2001", opening="95"), "TOTTRDQTY":"0"}]
+        with patch.object(p.market, "get", return_value=self.archive(rows)):
+            record = p.archive_listing_price("LUPIN", p.day("2001-09-10"))
+        self.assertEqual((record["price"], record["series"]), (75, "EQ"))
+
+    def test_symbol_changes_use_the_official_chain_and_listing_date(self):
+        rows = [self.row(symbol="INFOTECENT", date="30-SEP-1998", opening="80")]
+        changes = b"NAME OF THE COMPANY,OLD SYMBOL,NEW SYMBOL,EFFECTIVE DATE\nCyient,INFOTECENT,CYIENT,22-MAY-2014\nCyient,CYIENT,FUTURE,01-JAN-2027\n"
+        with patch.object(p.market, "get", side_effect=[self.archive(rows), changes]) as get:
+            record = p.archive_listing_price("CYIENT", p.day("1998-09-30"))
+        self.assertEqual((record["price"], record["symbol"]), (80, "INFOTECENT"))
+        self.assertEqual(get.call_count, 2)
+
+    def test_modern_archive_uses_udiff_columns_and_preserves_the_original_open(self):
+        rows = [dict(TckrSymb="RECENT", SctySrs="EQ", TradDt="2025-05-06",
+                     OpnPric="328", HghPric="333", LwPric="325", TtlTradgVol="1000")]
+        with patch.object(p.market, "get", return_value=self.archive(rows)) as get:
+            record = p.archive_listing_price("RECENT", p.day("2025-05-06"))
+        self.assertEqual(record["price"], 328)
+        self.assertIn("BhavCopy_NSE_CM_0_0_0_20250506_F_0000.csv.zip", get.call_args.args[0])
+
+    def test_archive_errors_leave_other_prices_available_and_retry_after_the_original_deadline(self):
+        with patch.object(p.market, "get", side_effect=OSError("archive temporarily offline")) as get:
+            for now in (1000, 1100, 2301):
+                with patch.object(p.time, "time", return_value=now):
+                    result = p.add_listing_price(self.result())
+                self.assertIsNone(result["listing_price"])
+                self.assertEqual(result["listing_price_status"], "temporarily_unavailable")
+                self.assertEqual(result["high"]["price"], 600)
+            self.assertEqual(get.call_count, 2)
+
+    def test_missing_records_never_become_a_different_stocks_or_first_cached_price(self):
+        changes = b"NAME OF THE COMPANY,OLD SYMBOL,NEW SYMBOL,EFFECTIVE DATE\n"
+        with patch.object(p.market, "get", side_effect=[self.archive([self.row(symbol="OTHER")]), changes]):
+            result = p.add_listing_price(self.result())
+        self.assertIsNone(result["listing_price"])
+        self.assertEqual(result["listing_price_status"], "not_found")
+
+    def test_conflicting_exchange_records_do_not_choose_a_random_open(self):
+        with patch.object(p.market, "get", return_value=self.archive([self.row(), self.row(opening="70")])):
+            result = p.add_listing_price(self.result())
+        self.assertIsNone(result["listing_price"])
+        self.assertEqual(result["listing_price_status"], "temporarily_unavailable")
+
+    def test_another_stocks_cached_record_cannot_supply_a_listing_price(self):
+        p.write(p.CACHE / "listing-prices/YESBANK.json", dict(sym="OTHER", version=2,
+                status="ready", date="2005-07-12", price=99, fetched=0))
+        with patch.object(p.market, "get", return_value=self.archive([self.row()])):
+            result = p.add_listing_price(self.result())
+        self.assertEqual(result["listing_price"], dict(price=65.9, date="2005-07-12"))
 
 
 if __name__ == "__main__":
