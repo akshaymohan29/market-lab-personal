@@ -177,13 +177,20 @@ def _read(df, daily=None):
 
 def _live_closes(sym, yahoo, choice):
     """Use live minute closes and keep public candles where the stream lacks coverage."""
-    m = LP.minute_closes(sym, choice)
-    if not m:
+    minutes = LP.minute_closes(sym, choice)
+    if not minutes:
         return yahoo, False
-    s = pd.Series(list(m.values()), index=pd.to_datetime(list(m.keys()), unit="s", utc=True)).sort_index()
+    day = pd.Timestamp(M.now_ist()).normalize()
+    start = int(day.timestamp())
+    end = int((day + pd.Timedelta(days=1)).timestamp())
+    minutes = {t: close for t, close in minutes.items() if start <= t < end}
+    if not minutes:
+        return yahoo, False
+    live = pd.Series(list(minutes.values()), index=pd.to_datetime(list(minutes), unit="s", utc=True)).sort_index()
     if yahoo is not None and len(yahoo):
-        s = pd.concat([yahoo[~yahoo.index.isin(s.index)], s]).sort_index()
-    return s, True
+        public = yahoo[(yahoo.index >= day) & (yahoo.index < day + pd.Timedelta(days=1))]
+        live = pd.concat([public[~public.index.isin(live.index)], live]).sort_index()
+    return live, True
 
 
 def cycle(stocks_too, structure):

@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-page="lab">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Swing Lab</title>
-<script src="/radar-alerts.js"></script>
+<script src="/theme.js?v=shared"></script><title>Swing Lab</title>
+<script src="/radar-alerts.js?v=run-30"></script>
 <script src="/paper-performance.js?v=20261229"></script>
 <style>
 :root{--bg:#edf0f3;--card:#fff;--ink:#141a26;--muted:#6b7385;--line:#d9dee6;--up:#22a05a;--upbg:#e8f6ee;--down:#dc3f54;--downbg:#fdecef;--blue:#2563eb}
@@ -105,6 +105,24 @@ table.lb{width:100%;border-collapse:collapse;font-size:11.5px}
 #swing-breadth tr.study-rule td:first-child{color:#86198f}
 #swing-breadth .cmp tr>:first-child{white-space:normal;min-width:112px;max-width:32vw;background:var(--card);font-family:Inter,system-ui,sans-serif}
 #breadth-status,#breadth-results{margin-top:6px}
+#breadth-results .note,#breadth-comparison .note{margin-top:4px}
+#breadth-results b span{white-space:nowrap}
+#swing-breadth label{font-size:12px;max-width:100%}
+#swing-breadth .hrow b{margin-right:auto}
+#breadth-lag{color:var(--down)}
+#breadth-trades td:nth-child(2){font-weight:700}
+#breadth-trades small{display:block;font:500 10px Inter,system-ui,sans-serif}
+#breadth-trades .breadth-link{color:inherit}
+#breadth-trades .under-goal{color:#95530a}
+#swing-breadth #breadth-trade-list{max-height:400px}
+#breadth-overview:not([hidden]){display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;max-width:840px;margin:8px 0}
+#breadth-overview>div{padding:7px 9px;border:1px solid var(--line);border-radius:7px;min-width:0}
+#breadth-overview span,#breadth-overview small{display:block;color:var(--muted);font-size:11px}
+#breadth-overview b{display:block;font:700 18px "JetBrains Mono",ui-monospace,monospace;margin:3px 0}
+#breadth-overview small{font-size:10px;line-height:1.4}
+#breadth-picks .tw{max-width:620px}
+#breadth-settings,#breadth-history{margin-top:8px;border-top:1px solid var(--line);padding-top:6px}
+#breadth-settings label{display:inline-block;margin-top:6px}
 #opportunities{margin-top:12px;line-height:1.55}
 #opportunities .hrow{flex-wrap:wrap;gap:6px}
 #opp-controls:not([hidden]),#opp-setup:not([hidden]){display:flex;align-items:center;flex-wrap:wrap;gap:6px}
@@ -185,6 +203,7 @@ main{padding:var(--ml-section,12px) var(--ml-gutter) 24px}
 </style>
 <link rel="stylesheet" href="/layout.css">
 <script src="/layout.js"></script>
+<link rel="stylesheet" href="/theme.css?v=shared">
 </head>
 <body>
 <main>
@@ -261,31 +280,44 @@ main{padding:var(--ml-section,12px) var(--ml-gutter) 24px}
     <div class="note">20-day breakout · Volume ≥1.5× the previous 50-session average · Nifty above its 200-day average · Ranked by 63-session strength vs Nifty. Simulated next-open entry. Exit at the stop, 3× initial price risk or 20 sessions. Two stocks can mean large losses. No broker orders.</div>
   </section>
   <details class="card" id="swing-breadth">
-    <summary><strong>Market-wide dip in an uptrend</strong> · Research only <span id="breadth-brief" class="muted"></span></summary>
-    <div id="breadth-status" role="status">Waiting for the daily scan…</div>
+    <summary><strong>Market-wide dip in an uptrend</strong> <span id="breadth-label" class="muted">Experimental</span></summary>
+    <div id="breadth-brief" class="note" role="status">Checking the saved scan…</div>
+    <div id="breadth-experiment" class="why" hidden></div>
+    <div id="breadth-overview" aria-label="Strategy performance after estimated costs" hidden></div>
+    <div id="breadth-lag" class="note" hidden></div>
     <div id="breadth-picks"></div>
-    <div class="note">The screen looks for a sharp market dip while Nifty is above its 200-day average. Fewer than 10% of stocks must be above their five-day average. It ranks oversold stocks (two-day RSI below 10) by 63-session strength versus Nifty. Daily volatility must be 1.5–6% of the closing price.</div>
-    <div class="note">Simulated entry at the next open. The target is one average true range (ATR) above entry and the stop is two ATR below. Exit after ten sessions at the latest. Up to ten stocks. This watchlist places no orders.</div>
-    <div class="note">Stock charts replay each qualifying signal for that stock. The comparison below tests a portfolio with ten slots across the market.</div>
-    <div id="breadth-results">Loading historical comparison…</div>
-    <div id="breadth-comparison" hidden>
+    <details id="breadth-settings"><summary>Rules and settings</summary>
+      <label>Version <select id="breadth-revision">
+        <option value="experiment">Revised experiment · 20.5% target</option>
+        <option value="previous">Previous version · 10.5% target</option>
+      </select></label>
+      <div id="breadth-status" class="note"></div>
+      <div class="note" id="breadth-entry-rules"></div>
+      <div class="note" id="breadth-exit-rules"></div>
+      <div id="breadth-version" class="note" hidden></div>
+    </details>
+    <details id="breadth-history"><summary>Trade history <span id="breadth-history-count" class="muted"></span></summary>
       <div class="hrow">
-        <b>Historical check · 2011–15 and 2022</b>
-        <label>Compare exits <select id="breadth-mode">
-          <option value="Same ATR exits">Same ATR exits for all</option>
-          <option value="Chart exits">23 rules with chart exits</option>
+        <label>Closed in <select id="breadth-period"></select></label>
+        <label>Result <select id="breadth-outcome">
+          <option value="all">All trades</option>
+          <option value="hit">Goal met</option>
+          <option value="small">Gain below 10%</option>
+          <option value="loss">Loss or flat</option>
         </select></label>
       </div>
-      <div class="note" id="breadth-method"></div>
-      <div class="tw"><table class="cmp" aria-label="Swing strategy comparison after estimated costs">
-        <thead><tr><th>Strategy</th><th>Win rate</th><th>Wins / closed</th><th>Combined return</th><th>Entry dates</th><th>Avg / trade</th><th>2011–14 return</th><th>2015 return</th><th>2022 return</th></tr></thead>
-        <tbody id="breadth-scores"></tbody>
-      </table></div>
-      <div class="note">Sorted by win rate after estimated costs. Combined return compounds the three separate tests, each starting with ₹10 lakh. It skips 2016–21. Account returns include open positions at the final close. Win rates count closed trades only.</div>
-    </div>
+      <div id="breadth-results" role="status">Loading trades…</div>
+      <div id="breadth-comparison" hidden>
+        <div class="tw" id="breadth-trade-list"><table class="cmp" aria-label="Closed simulated swing trades after costs">
+          <thead><tr><th>Stock</th><th>Net return</th><th>Net profit</th><th>Bought</th><th>Sold</th><th>Sessions</th></tr></thead>
+          <tbody id="breadth-trades"></tbody>
+        </table></div>
+        <div class="note">Select a stock for its chart and full trade details. Goal · at least 10% net per trade within 30 sessions.</div>
+      </div>
+    </details>
   </details>
   <div class="sec">STOCKS IN RADAR <small>Unallocated stock simulations <span id="radt"></span></small><button id="radar-alerts" hidden>Radar alerts</button></div>
-  <div class="note">Setup-ready and historical stock lists show VCP. The simulations list also includes Bull flag, 20 EMA pullback and Market-wide dip. Market-wide dip uses its ATR exit. The other three use 3R / 40 sessions.</div>
+  <div class="note">Setup-ready and historical stock lists show VCP. The simulations list also includes Bull flag, 20 EMA pullback and Market-wide dip. Market-wide dip aims for 10% net in up to 30 sessions. The other three use 3R / 40 sessions.</div>
   <div class="note"><b>Choosing a swing strategy.</b> Open a row to see the rule that produced it. Use the strategy whose setup, market filter and exit match the trade you are studying. The live radar scores that rule on this stock after three closed trades, in average net R (1R is the initial amount at risk). The chart can also rank other rules. Small samples make rankings uncertain. Historical results are not trade recommendations.</div>
   <div class="g3">
     <div class="card"><div class="hrow"><div class="h">VCP setup ready · waiting for the trigger</div><span class="mono muted" id="nform"></span></div>
@@ -378,6 +410,7 @@ const show = (sym, strat = "candidate", exit, options) => {
   if (window.labShow) return window.labShow(sym, strat, "1d", exit, options);
   const query = new URLSearchParams({chart:sym, tf:"1d", strategy:strat});
   if (exit) query.set("exit", exit);
+  if (options?.entry) query.set("entry", options.entry);
   if (options?.leaderboard) query.set("leaderboard", "1");
   location.href = "/?" + query;
 };
@@ -427,7 +460,7 @@ function ruleScore(x) {
   const flags = RadarAlerts.warnings(x);
   if (RadarAlerts.stopped(x)) flags.push({type:"risk", label:"Simulated stop hit"});
   const badges = flags.map(f => `<span class="pill ${f.type === "risk" ? "r" : "amber"}">${esc(f.label)}</span>`).join("");
-  return `<span class="m"><b>${esc(x.strategy)}</b> · ${esc(RadarAlerts.score(x))}</span>` +
+  return `<span class="m"><b>${esc(x.strategy)}</b>${x.experimental ? " · Experimental revision" : ""} · ${esc(RadarAlerts.score(x))}</span>` +
     (badges ? `<span class="warnings">${badges}</span>` : "");
 }
 
@@ -601,10 +634,133 @@ $("opp-start").onclick = async () => {
   finally { $("opp-start").disabled = $("opp-mode").disabled = $("opp-split").disabled = false; }
 };
 
-let breadthStudy;
+let recentStudy, recentBase, recentGrowth, recentLoading = false;
+const studyPct = n => n == null ? "—" : (n > 0 ? "+" : "") + n.toFixed(2) + "%";
+const studyAmount = n => (n > 0 ? "+" : "") + rupees(n);
+const studyColor = n => n < 0 ? "down" : n > 0 ? "up" : "";
+const studyHits = x => x.trades ? `${x.wins} / ${x.trades} (${(100*x.wins/x.trades).toFixed(1)}%)` : "No closes";
+
+function recentTrades() {
+  if (!recentStudy) return;
+  const rule = recentStudy.rows.find(x => x.rule === BREADTH_NAME);
+  const period = $("breadth-period").value, filter = $("breadth-outcome").value;
+  const scope = rule.periods[period];
+  const trades = rule.simulations.filter(t => period === "all" || t.sold.startsWith(period + "-"));
+  const outcome = t => t.goal_met ? "hit" : t.net_pct > 0 ? "small" : "loss";
+  const shown = trades.filter(t => filter === "all" || outcome(t) === filter);
+  const losses = trades.filter(t => t.net_pct < 0).length;
+  $("breadth-history-count").textContent = $("breadth-period").selectedOptions[0].text + " · " +
+    scope.trades + " closed · " + rule.periods.all.open_trades + " open";
+  $("breadth-results").innerHTML = scope.trades ?
+    "<b>" + studyHits(scope) + " reached 10% net</b> · " + losses + " losses · Average " + studyPct(scope.avg_net) :
+    "No trades closed in this period.";
+  if (shown.length !== trades.length) $("breadth-results").innerHTML +=
+    '<div class="note">Showing ' + shown.length + " of " + trades.length + " trades. Scores include all trades in this period.</div>";
+  $("breadth-trades").innerHTML = shown.map(t => {
+    const color = t.goal_met ? "up" : t.net_pct > 0 ? "under-goal" : studyColor(t.net_pct);
+    const label = t.goal_met ? "Goal met" : t.net_pct > 0 ? "Below goal" : t.net_pct < 0 ? "Loss" : "Flat";
+    return '<tr><td><button type="button" class="breadth-link" data-s="' + esc(t.symbol) +
+      '" data-entry="' + esc(t.bought) + '" title="Open this trade on its chart">' + esc(t.symbol) + "</button></td>" +
+      '<td class="' + color + '">' + studyPct(t.net_pct) + "<small>" + label + "</small></td>" +
+      '<td class="' + studyColor(t.pnl) + '">' + studyAmount(t.pnl) + "</td>" +
+      "<td>" + paperDate(t.bought) + '<small class="muted">' + rupees(t.entry) + "</small></td>" +
+      "<td>" + paperDate(t.sold) + '<small class="muted">' + rupees(t.exit) + "</small></td>" +
+      "<td>" + t.sessions + "</td></tr>";
+  }).join("") || '<tr><td colspan="6">No closed trades match these filters.</td></tr>';
+  $("breadth-trades").closest(".tw").scrollTop = 0;
+}
+$("breadth-trades").onclick = event => {
+  const button = event.target.closest("button[data-s]");
+  if (button) show(button.dataset.s, BREADTH_NAME, recentStudy.exit, {entry:button.dataset.entry, report:recentStudy});
+};
+
+function showRecent(data) {
+  const exp = data.experiment, rule = data.rows.find(x => x.rule === BREADTH_NAME);
+  const periods = rule.periods;
+  const years = Object.keys(periods).filter(k => /^\d{4}$/.test(k)).sort().reverse();
+  const year = years[0], first = years.at(-1);
+  if (year !== data.through.slice(0,4)) throw Error("Incomplete year");
+  $("breadth-label").textContent = exp ? "Experimental" : "Previous version";
+  $("breadth-experiment").hidden = false;
+  $("breadth-experiment").textContent = exp ?
+    "Experimental. The later test did not meet the six-month doubling goal." :
+    "Research simulation. Results include estimated trading costs.";
+  const latest = rule.six_month?.latest;
+  const test = exp ? exp.later : periods[year];
+  const from = exp ? exp.later_dates[0] : year + "-01-01";
+  const through = exp ? exp.later_dates[1] : data.through;
+  const testLabel = exp ? from.slice(0,4) + "–" + through.slice(2,4) + " test" : year + " test";
+  const dates = (a,b) => paperDate(a) + " – " + paperDate(b);
+  const metric = (label,value,note) => '<div><span>' + label + '</span><b class="' + studyColor(value) +
+    '">' + studyPct(value) + "</b><small>" + note + "</small></div>";
+  $("breadth-overview").hidden = false;
+  $("breadth-overview").innerHTML =
+    metric("Last 6 months", latest?.return_pct, latest ? dates(latest.start,latest.end) : "Not enough history") +
+    metric(testLabel, test.return_pct, dates(from,through)) +
+    metric("Largest fall", test.max_drawdown_pct, "During the " + testLabel.toLowerCase());
+  $("breadth-entry-rules").textContent = exp ?
+    "Nifty above its 200-day average. RSI (2) below 20, strength at least 10 percentage points above Nifty, stock above its 50-day average and its 50-day average above its 200-day average. ATR 1.5–6% of price. Rank by strength and simulate buying at the next open." :
+    "Nifty above its 200-day average. RSI (2) below 10 and ATR 1.5–6% of price. Rank by strength versus Nifty and simulate buying at the next open.";
+  $("breadth-exit-rules").textContent = (exp ?
+    "At most five positions, 20% of equity per position and 2% planned stop risk per entry. Target a 20.5% price gain" :
+    "At most ten positions. Target a 10.5% price gain") +
+    ", with a stop two ATR below entry or an exit at the 30th close. Trade goal · at least 10% net within 30 sessions. Opening gaps can exceed planned stop risk.";
+  const selector = $("breadth-period"), previous = selector.value;
+  const keys = [...years, "all"];
+  selector.replaceChildren(...keys.map(k => new Option(k === "all" ? "Since " + first : k === year ? k + " YTD" : k, k)));
+  if (previous && keys.includes(previous)) selector.value = previous;
+  recentStudy = data;
+  recentTrades();
+  $("breadth-comparison").hidden = false;
+  breadthStatus();
+}
+
+function recentStatus() {
+  const expected = SWD?.radar_context?.expected_daily || SWD?.live?.session;
+  const behind = recentStudy && expected && recentStudy.through < expected;
+  $("breadth-lag").hidden = !behind;
+  if (behind) $("breadth-lag").textContent = `Data through ${paperDate(recentStudy.through)}. Waiting for the scan through ${paperDate(expected)}.`;
+  return behind;
+}
+
+async function refreshRecent() {
+  if (recentLoading || (recentStudy && !recentStatus())) return;
+  recentLoading = true;
+  try {
+    const response = await fetch("/swing-recent.json", {cache:"no-store"});
+    if (!response.ok) throw Error("Missing report");
+    const data = await response.json();
+    recentBase = data;
+    try {
+      const r = await fetch("/swing-growth.json", {cache:"no-store"});
+      if (r.ok) {
+        const growth = await r.json();
+        recentGrowth = growth;
+      }
+    } catch {}
+    selectRevision();
+    recentStatus();
+  } catch {
+    if (!recentStudy) $("breadth-results").textContent = "Recent results are unavailable. Waiting for a full daily scan.";
+  } finally { recentLoading = false; }
+}
+$("breadth-period").onchange = recentTrades;
+$("breadth-outcome").onchange = recentTrades;
+function selectRevision() {
+  const requested = $("breadth-revision").value;
+  showRecent(requested === "experiment" && recentGrowth ? recentGrowth : recentBase);
+  if (requested === "experiment" && !recentGrowth) {
+    $("breadth-experiment").hidden = false;
+    $("breadth-experiment").textContent = "The revised experiment is unavailable. Showing the previous version.";
+  }
+}
+$("breadth-revision").onchange = selectRevision;
+refreshRecent();
+
 function breadthStatus() {
-  const live = SWD?.live?.breadth, context = SWD?.radar_context;
-  const scan = live || breadthStudy?.snapshot;
+  const exp = recentStudy?.experiment;
+  const live = exp ? null : SWD?.live?.breadth, context = SWD?.radar_context;
+  const scan = exp ? recentStudy.snapshot : live;
   const picks = $("breadth-picks");
   picks.innerHTML = "";
   let detail = "";
@@ -616,51 +772,31 @@ function breadthStatus() {
     const fraction = scan.count ? (100 * scan.above / scan.count).toFixed(1) + "%" : "—";
     const state = !scan.ready ? "Needs at least 200 stocks in a full scan" :
       !current ? "Waiting for the next scan" : !scan.up ? "Nifty trend filter closed" :
-      !scan.enabled ? "No market-wide dip" : scan.qualifying + " stocks qualify";
+      !scan.enabled ? "No qualifying stocks" : Math.min(scan.rows?.length || 0, scan.qualifying) + " watchlist stocks";
     status = stamp + " · " + state;
-    if (scan.ready) detail = " · " + scan.above + "/" + scan.count + " (" + fraction + ") above five-day average";
-    if (live && current && scan.ready && scan.enabled && scan.rows?.length) {
+    if (scan.ready) detail = " · " + scan.above + "/" + scan.count + " (" + fraction + ") above their five-day average. Entry requires fewer than " + (exp ? "80" : "10") + "%.";
+    if ((exp || live && current) && scan.ready && scan.enabled && scan.rows?.length) {
       picks.innerHTML = `<div class="tw"><table class="cmp" aria-label="Research watchlist">
-        <thead><tr><th>Watchlist</th><th>Close</th><th>RSI (2)</th><th>ATR (14)</th><th>Strength vs Nifty</th></tr></thead>
+        <thead><tr><th>Watchlist</th><th>Last close</th></tr></thead>
         <tbody>${scan.rows.map(x => `<tr><td><button type="button" class="breadth-link" data-s="${esc(x.symbol)}" aria-label="Open ${esc(x.symbol)} chart">${esc(x.symbol)}</button></td><td>${rupees(x.close)}</td>
-          <td>${x.rsi.toFixed(1)}</td><td>${rupees(x.atr)}</td><td>${sg(x.rs.toFixed(1))} pp</td></tr>`).join("")}</tbody>
+          </tr>`).join("")}</tbody>
       </table></div>`;
     }
   }
   $("breadth-brief").textContent = status;
+  recentStatus();
+  $("breadth-version").hidden = !SWD || (exp ? !!SWD.exits?.breadth_growth30 : SWD.default_exits?.[BREADTH_NAME] === "breadth_run30");
+  $("breadth-version").textContent = exp ?
+    "Restart Market Lab to enable the revised stock backtest and Radar. Saved trade charts already work." :
+    "Restart Market Lab to update independent backtests and Radar. Saved trade charts already work.";
   $("breadth-status").textContent = detail ? "Market breadth" + detail : "";
 }
 $("breadth-picks").onclick = event => {
   const button = event.target.closest("button[data-s]");
-  if (button) show(button.dataset.s, BREADTH_NAME, SWD?.default_exits?.[BREADTH_NAME]);
+  if (button) show(button.dataset.s, BREADTH_NAME, recentStudy?.exit || SWD?.default_exits?.[BREADTH_NAME]);
 };
 
-function breadthComparison() {
-  if (!breadthStudy) return;
-  const {name, rows, overall} = breadthStudy;
-  const rule = rows.find(x => x.rule === name);
-  const mode = $("breadth-mode").value;
-  const scores = rows.filter(x => x.rule === name || x.mode === mode).sort((a,b) => b.win_pct - a.win_pct);
-  const higher = rows.filter(x => x.mode === "Chart exits" && x.linked_return_pct > rule.linked_return_pct).length;
-  const signed = x => x == null ? "—" : (x > 0 ? "+" : "") + x.toFixed(2) + "%";
-  $("breadth-results").innerHTML = `<b>${rule.wins}/${rule.trades} wins (${rule.win_pct.toFixed(1)}%) on just ${rule.dates} entry dates</b> in the historical check.
-    The 2015 simulation returned <b class="down">${signed(rule.extra)}</b>. With their usual chart exits, ${higher} existing rules earned more overall. A 70% future win rate is unproven.
-    <div class="note">Including development periods · ${overall.wins}/${overall.trades} wins (${overall.win_pct.toFixed(1)}%) on ${overall.dates} dates · Average win ${signed(overall.avg_gain)} · Average loss ${signed(overall.avg_loss)} · Worst trade ${signed(overall.worst)}</div>`;
-  $("breadth-method").textContent = mode === "Chart exits"
-    ? "The 23 existing rules use their own stops, a target of 3× risk and up to 40 sessions. The new rule keeps its ATR exits."
-    : "All rules use the same volatility range, 1 ATR target, 2 ATR stop and ten-session limit.";
-  $("breadth-scores").innerHTML = scores.map(x => `<tr class="${x.rule === name ? "study-rule" : ""}">
-    <td>${esc(x.rule)}</td><td>${x.win_pct == null ? "—" : x.win_pct.toFixed(1)+"%"}</td><td>${x.wins} / ${x.trades}</td>
-    <td>${signed(x.linked_return_pct)}</td><td>${x.dates}</td><td>${signed(x.avg_net)}</td><td>${signed(x.early)}</td><td>${signed(x.extra)}</td><td>${signed(x.bridge)}</td></tr>`).join("");
-  $("breadth-comparison").hidden = false;
-}
-$("breadth-mode").onchange = breadthComparison;
 if (location.hash === "#swing-breadth") $("swing-breadth").open = true;
-fetch("/swing-study.json", {cache:"no-store"}).then(r => r.json()).then(data => {
-  breadthStudy = data;
-  breadthComparison();
-  breadthStatus();
-}).catch(() => { $("breadth-results").textContent = "Historical comparison unavailable."; });
 
 function radar() {
   breadthStatus();
@@ -738,7 +874,7 @@ function board() {
     rows.map(r => `<tr data-s="${esc(r.k)}" data-exit="${esc(r.exit)}"><td>${esc(r.k)}</td><td>${esc(r.exit_name)}</td><td>${r.n.toLocaleString("en-IN")}</td><td>${r.win}</td><td>${r.days}d</td>
       <td class="${r.net >= 0 ? "up" : "down"}">${sg(r.net)}%</td><td title="${r.IS_n} training trades">${bb(r.IS_exc)}</td><td title="${r.OOS_n} holdout trades">${bb(r.OOS_exc)}</td>
       <td><span class="yb">${Object.entries(r.years).map(([y, v]) => `<i title="${y}: ${sg(v)}% a trade" style="background:${v >= 0 ? "var(--up)" : "var(--down)"};opacity:${.35 + Math.min(.65, Math.abs(v) / 4)}"></i>`).join("")}</span></td></tr>`).join("") +
-    `<tr class="breadth-board"><td>${BREADTH_NAME}</td><td>1 ATR target or 10 sessions</td><td colspan="7"><button type="button" class="breadth-link" id="breadth-chart">Open Reliance chart</button> · <button type="button" class="breadth-link" id="breadth-compare-link">Compare all 24 strategies</button></td></tr></tbody>`;
+    `<tr class="breadth-board"><td>${BREADTH_NAME}</td><td>${esc(SWD.exits?.[SWD.default_exits?.[BREADTH_NAME]] || "Research only")}</td><td colspan="7"><button type="button" class="breadth-link" id="breadth-chart">Open Reliance chart</button> · <button type="button" class="breadth-link" id="breadth-compare-link">View custom strategy</button></td></tr></tbody>`;
   $("swlb").querySelectorAll("tbody tr[data-s]").forEach(tr => tr.onclick = () => show("RELIANCE", tr.dataset.s, tr.dataset.exit, {leaderboard:true}));
   $("breadth-chart").onclick = () => show("RELIANCE", BREADTH_NAME, SWD.default_exits?.[BREADTH_NAME]);
   $("breadth-compare-link").onclick = () => {
@@ -792,6 +928,8 @@ setInterval(async () => {
   try { const s = await (await fetch("/api/lab/swing")).json(); if (!SWD || s.error) return;
     window.marketLabRadar?.consume(s.live, s.radar_context);
     SWD.radar_context = s.radar_context;
+    SWD.default_exits = s.default_exits;
+    refreshRecent();
     if (!s.live) { SWD.live = null; PREV = ""; breadthStatus(); return; }
     const key = JSON.stringify([s.live,s.radar_context?.expected_daily,s.radar_context?.mode]); if (key !== PREV) { const first = !PREV; PREV = key; SWD.live = s.live; radar();
       if (!first) document.querySelectorAll(".list").forEach(l => { l.classList.add("flash"); setTimeout(() => l.classList.remove("flash"), 1000); }); } } catch (e) {}

@@ -1,6 +1,5 @@
 "use strict";
 (() => {
-  try { document.documentElement.classList.toggle("dark", localStorage.getItem("ml-theme") === "dark"); } catch {}
   const $ = id => document.getElementById(id);
   const day = new Intl.DateTimeFormat("en-IN", {month:"short", day:"numeric", timeZone:"Asia/Kolkata"});
   const time = new Intl.DateTimeFormat("en-IN", {hour:"numeric", minute:"2-digit", hour12:true, timeZone:"Asia/Kolkata"});

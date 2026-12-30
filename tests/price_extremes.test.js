@@ -1,0 +1,60 @@
+const assert = require("node:assert/strict");
+const {readFileSync} = require("node:fs");
+const {join} = require("node:path");
+const test = require("node:test");
+const {runInNewContext} = require("node:vm");
+const source = readFileSync(join(__dirname, "../web/price-extremes.js"), "utf8");
+const record = {sym:"PARAS", status:"ready", scope:"all_time",
+  high:{price:1662, date:"2026-12-22"}, low:{price:222.78, date:"2023-03-28"},
+  listing_price:{price:469, date:"2021-10-01"},
+  coverage:{start:"2021-10-01", end:"2026-12-29", listing:"2021-10-01"}};
+function ui(fetch = () => {}) {
+  const window = {};
+  runInNewContext(source, {window, fetch, AbortSignal});
+  return window.PriceExtremes;
+}
+
+test("both tiles show adjusted prices, record dates and completed coverage", () => {
+  const html = ui().render(record);
+  for (const text of ["All-time high", "₹1,662.00", "22 Dec 2026", "All-time low", "₹222.78", "28 Mar 2023", "29 Dec 2026", "High/low split/bonus adjusted", "From listing", "NSE listing date<b>1 Oct 2021", "Listing price<b>₹469.00", "First-day NSE open · original"])
+    assert.ok(html.includes(text), text);
+  assert.equal((html.match(/Last reached/g) || []).length, 2);
+});
+
+test("partial history, loading and unavailable values remain explicit", () => {
+  const helper = ui();
+  const partial = helper.render({...record, scope:"recorded"});
+  assert.match(partial, /Recorded high/);
+  assert.match(partial, /Recorded low/);
+  assert.match(partial, /Full listing history unavailable/);
+  assert.doesNotMatch(partial, /All-time/);
+  assert.match(helper.render(), /Loading history/);
+  assert.match(helper.render({status:"unavailable"}), /History unavailable/);
+  assert.doesNotMatch(helper.render({status:"unavailable"}), /₹0/);
+  // The first cached daily session is not a substitute for the exchange listing date.
+  const olderListing = helper.render({...record, scope:"recorded",
+    coverage:{start:"2010-01-01", end:"2026-12-29", listing:"1995-04-03"}});
+  assert.match(olderListing, /NSE listing date<b>3 Apr 1995/);
+  assert.match(helper.render({...record, coverage:{start:"2010-01-01"}}), /NSE listing date<b>Date unavailable/);
+  assert.doesNotMatch(olderListing, /469\.00/);
+  assert.match(helper.render({...record, listing_price:null}), /Listing-day price unavailable/);
+  assert.doesNotMatch(helper.render({...record, listing_price:{price:NaN, date:"2021-10-01"}}), /NaN|469\.00/);
+});
+
+test("provider text cannot inject markup and invalid dates are handled", () => {
+  const html = ui().render({...record, adjustment:'<img src=x onerror=alert(1)>',
+    high:{price:120, date:'<script>alert(1)</script>'}, low:{price:80, date:"2026-02-30"}});
+  assert.doesNotMatch(html, /<img|<script|onerror|Invalid Date/);
+  assert.match(html, /Date unavailable/);
+});
+
+test("old running servers use the saved snapshot for the same stock only", async () => {
+  const urls = [];
+  const helper = ui(async url => {
+    urls.push(url);
+    return url.startsWith("/api/") ? {ok:false} : {ok:true, json:async () => record};
+  });
+  assert.equal((await helper.load("PARAS")).low.price, 222.78);
+  assert.deepEqual(urls, ["/api/research/extremes?sym=PARAS", "/price-extremes/PARAS.json"]);
+  assert.equal((await helper.load("TCS")).status, "unavailable");
+});

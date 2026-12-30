@@ -251,7 +251,7 @@ EXIT_SESSION_LIMITS = {"rr2_20": 20, "rr3_40": 40, "time5": 5, "time10": 10, "mr
 EXIT_TARGET_R = {"rr2_20": 2, "rr3_40": 3}
 
 
-def follow(f, ie, stop, mode, *, details=False, entry_price=None, target=None):
+def follow(f, ie, stop, mode, *, details=False, entry_price=None, target=None, session_limit=None):
     """Return (day, price), optionally appending the exit reason or 'open' for a final mark."""
     o, h, l, c = f["o"], f["h"], f["l"], f["c"]
     e = o[ie] if entry_price is None else entry_price
@@ -260,7 +260,7 @@ def follow(f, ie, stop, mode, *, details=False, entry_price=None, target=None):
     tgt = target
     if tgt is None and mode in EXIT_TARGET_R:
         tgt = e + EXIT_TARGET_R[mode] * r
-    maxd = EXIT_SESSION_LIMITS[mode]
+    maxd = EXIT_SESSION_LIMITS[mode] if session_limit is None else session_limit
     st, peak = stop, e
     for j in range(ie, min(n, ie + maxd)):
         if j > ie and o[j] <= st:

@@ -1,14 +1,13 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-page="smart">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Smart Money</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<script src="/theme.js?v=shared"></script><title>Smart Money</title>
 <link rel="stylesheet" href="/trade-details.css?v=20261221-price-history">
-<script src="/strategy-picker.js?v=breadth-picker"></script>
-<script src="/swing-chart.js?v=breadth"></script>
+<script src="/strategy-picker.js?v=remember-versions"></script>
+<script src="/swing-chart.js?v=growth-revision"></script>
+<script src="/price-extremes.js?v=listing-price"></script>
 <script src="/capital.js"></script>
 <script src="/data-updates.js"></script>
 <script src="/stock-bookmarks.js?v=20261223-retry-save"></script>
@@ -27,7 +26,7 @@ header h1{margin:0;font:700 19px "Barlow Condensed";letter-spacing:.6px}
 header .sub{color:var(--muted);font-size:11.5px}
 header .sp{flex:1}
 .live{font-size:11.5px;font-weight:700;display:flex;align-items:center;gap:6px}
-.dot{width:7px;height:7px;border-radius:50%;background:var(--up);animation:pl 1.2s infinite}@keyframes pl{50%{opacity:.25}}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--up)}
 header a{font-size:11.5px;border:1px solid var(--line);background:#fff;border-radius:6px;padding:4px 10px;color:var(--ink);text-decoration:none}
 main{padding:4px 22px 24px}
 header button.rp{font:600 11.5px Inter,system-ui,sans-serif;border:1px solid var(--line);background:#fff;border-radius:6px;padding:4px 10px;color:var(--ink);cursor:pointer}
@@ -88,7 +87,7 @@ header button.flow-toggle[aria-pressed=true]{background:#e6f4f5;color:#145a66;bo
 #rbar .rl{color:var(--muted);font-size:11px}
 .live.replay{color:#2563eb}
 /* index cards */
-.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:var(--ml-gap,8px)}
 .icard{background:var(--card);border:1px solid var(--upmid);border-radius:4px;position:relative;height:76px;overflow:hidden;cursor:pointer}
 .icard.neg{border-color:var(--downmid)}
 .icard canvas{position:absolute;left:0;top:0;width:100%;height:46px}
@@ -100,7 +99,7 @@ header button.flow-toggle[aria-pressed=true]{background:#e6f4f5;color:#145a66;bo
 .tag{display:inline-block;font-size:9.5px;font-weight:700;border:1px solid currentColor;border-radius:3px;padding:0 5px;margin-top:2px;line-height:14px}
 .tag.bull{color:var(--up)}.tag.bear{color:var(--down)}.tag.choch.bull{color:#b7791f}.tag.choch.bear{color:#b7791f}
 /* stage */
-#stage{position:relative;height:640px;margin-top:6px}
+#stage{position:relative;height:clamp(680px,calc(100vh - 150px),940px);margin-top:6px}
 #bg{position:absolute;inset:0;width:100%;height:100%}
 #fx{position:absolute;left:0;top:0;pointer-events:none}
 #beads{position:absolute;left:0;top:0;height:84px;cursor:pointer}
@@ -108,12 +107,20 @@ header button.flow-toggle[aria-pressed=true]{background:#e6f4f5;color:#145a66;bo
 .counts .n{font:700 20px "JetBrains Mono";line-height:1}
 .slabel{position:absolute;font-size:9.5px;color:var(--muted);letter-spacing:.6px;white-space:nowrap}
 .slabel b{color:var(--ink);font:700 12.5px "Barlow Condensed";letter-spacing:.4px}
-#chips{position:absolute;display:flex;flex-direction:column;justify-content:flex-start;gap:2px;overflow:hidden}
-.chip{background:#fff;border:1px solid var(--line);border-radius:2px;width:100%;box-sizing:border-box;height:19px;flex:none;padding:1px 4px 2px;cursor:pointer;transition:opacity .15s,transform .15s}
-.chip:hover{transform:translateX(2px)}
+#market-sidebar{position:absolute;display:flex;flex-direction:column;gap:6px;overflow:hidden auto;scrollbar-width:none;overscroll-behavior:contain}
+#market-sidebar::-webkit-scrollbar{display:none}
+#market-sidebar h2{margin:1px 0 3px;color:var(--muted);font:700 10px Inter,system-ui,sans-serif;letter-spacing:.06em;text-transform:uppercase}
+#chips,#sidebar-indices,#sidebar-breaks{display:grid;gap:2px}
+.chip,.sidebar-row{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:4px;width:100%;font:inherit;padding:3px 5px;text-align:left;cursor:pointer}
+.chip:hover,.chip.on,.sidebar-row:hover{background:#eaf1ff;border-color:var(--blue)}
+.chip:focus-visible,.sidebar-row:focus-visible,.tile:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
 .chip .h{display:flex;justify-content:space-between;gap:4px;font-size:9px;font-weight:600;letter-spacing:.2px;white-space:nowrap}
+.chip .h span:first-child{overflow:hidden;text-overflow:ellipsis}
 .chip .seg{display:flex;gap:1px;margin-top:1px;height:3px}.chip .seg i{flex:1;background:var(--up)}.chip .seg i.d{background:var(--down)}
-.chip.on{outline:1.5px solid var(--ink)}
+.sidebar-row{display:flex;align-items:center;justify-content:space-between;gap:4px;font-size:10px;white-space:nowrap}
+.sidebar-row b{font-size:9px}
+.sidebar-row .symbol{flex:1;overflow:hidden;text-overflow:ellipsis}
+#sidebar-clear{padding:0;border:0;background:transparent;color:var(--blue);cursor:pointer;font:inherit;text-decoration:underline}
 #tiles{position:absolute;top:0;right:0;bottom:0}
 .half{position:absolute;left:0;right:0;display:flex;gap:3px}
 .col{display:flex;flex-direction:column;gap:3px;min-width:0}
@@ -126,17 +133,23 @@ header button.flow-toggle[aria-pressed=true]{background:#e6f4f5;color:#145a66;bo
 .tile .rk{position:absolute;right:3px;top:50%;transform:translateY(-50%);border:1px solid currentColor;border-radius:2px;font-size:9px;padding:0 3px;background:#fff;z-index:2}
 .tile .px{position:absolute;right:0;bottom:16%;background:var(--ink);color:#fff;font-size:9.5px;font-weight:700;padding:1px 4px;z-index:2}
 .tile.big .lab b{font-size:17px}.tile.big .lab span{font-size:12.5px}
-.tile.big .det{position:absolute;left:0;right:0;bottom:0;background:#fff;font-size:9.5px;padding:3px 6px;line-height:1.45;z-index:2}
-.tile.big .logo{display:inline-flex;width:22px;height:22px;border-radius:5px;border:1px solid var(--line);align-items:center;justify-content:center;font-size:9px;font-weight:700;margin-right:5px;vertical-align:middle;background:#fff}
+.tile.big canvas{left:44%;top:6px;width:55%;height:calc(100% - 63px)}
+.tile.big .lab{max-width:54%}
+.tile.big .rk{top:4px;transform:none}
+.tile.big .px{right:4px;bottom:56px;border-radius:3px}
+.tile.big .det{position:absolute;left:0;right:0;bottom:0;min-height:51px;background:var(--card);border-top:1px solid var(--line);font-size:9px;padding:3px 6px;line-height:1.35;z-index:2}
+.tile.big .det span{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .stars{font-size:8px;letter-spacing:1px}
 .tile.dim,.chip.dim{opacity:.25}
 .tile.hl{outline:2px solid var(--ink);z-index:3}
 .brk{position:absolute;border:1.5px solid var(--ink);pointer-events:none}
-#tip{position:fixed;pointer-events:none;background:#fff;border:1px solid var(--line);box-shadow:0 6px 20px rgba(20,26,38,.15);padding:7px 9px;font-size:10.5px;line-height:1.55;z-index:50;display:none;min-width:200px}
+#tip{position:fixed;pointer-events:none;background:#fff;border:1px solid var(--line);padding:7px 9px;font-size:10.5px;line-height:1.55;z-index:50;display:none;min-width:200px}
 #tip b{font:700 13px "Barlow Condensed";letter-spacing:.3px}
 .note{color:var(--muted);font-size:10.5px;margin-top:8px}
-@keyframes fu{0%{box-shadow:inset 0 0 0 2px var(--up)}100%{box-shadow:none}}@keyframes fd{0%{box-shadow:inset 0 0 0 2px var(--down)}100%{box-shadow:none}}
-.flash-up{animation:fu 1.2s}.flash-down{animation:fd 1.2s}
+.flash-up{--flash-color:var(--up);animation:price-blink .9s ease-out}
+.flash-down{--flash-color:var(--down);animation:price-blink .9s ease-out}
+@keyframes price-blink{0%,40%{border-color:var(--flash-color)}}
+@media(prefers-reduced-motion:reduce){.flash-up,.flash-down{animation:none}}
 /* pop-up chart */
 #modal{position:fixed;inset:0;background:rgba(20,26,38,.45);display:none;z-index:60;align-items:center;justify-content:center;padding:18px}
 #modal .box{background:#fff;border-radius:10px;width:min(1240px,100%);max-height:94vh;overflow:auto;padding:14px 16px;border-left:4px solid var(--up)}
@@ -160,6 +173,7 @@ button.on{background:#eef2ff;border-color:var(--blue);color:var(--blue)}
 #tpanel .ts div{background:#f1f4f8;border-radius:6px;padding:4px 6px;font-size:10px;color:var(--muted)}#tpanel .ts b{display:block;font-size:13.5px;color:var(--ink);font-family:"JetBrains Mono",monospace}
 #tpanel .tr{display:flex;justify-content:space-between;gap:6px;font-size:10.5px;padding:3px 4px;border-radius:5px;cursor:pointer;transition:background .15s,transform .15s;font-family:"JetBrains Mono",monospace}
 #tpanel .tr:hover{background:#e9f0fb;transform:translateX(2px)}
+#tpanel .tr.selected{box-shadow:inset 3px 0 #a21caf;background:rgba(162,28,175,.09);padding-left:7px}
 #tpanel .tr.live{animation:tpulse 1.4s infinite}@keyframes tpulse{50%{background:#e3ecfd}}
 #tpanel .warn{font-size:10.5px;color:#8a5a00;background:#fff6dc;border-radius:6px;padding:5px 7px;margin-top:6px;line-height:1.35}
 
@@ -267,6 +281,7 @@ main{padding:4px var(--ml-gutter) var(--ml-gap)}
 </style>
 <link rel="stylesheet" href="/layout.css">
 <script src="/layout.js"></script>
+<link rel="stylesheet" href="/theme.css?v=shared">
 </head>
 <body>
 <header data-layout-controls><h1>SMART MONEY</h1><span class="sub">Every F&amp;O stock and NIFTY, BANKNIFTY, SENSEX: displacement, structure, zones and liquidity, live</span>
@@ -284,7 +299,6 @@ main{padding:4px var(--ml-gutter) var(--ml-gap)}
   <span class="rl" id="rpnote">5-minute bars saved every evening · structure is read for the 40 stocks in the tiles</span>
 </div>
 <main>
-  <div class="cards" id="cards"></div>
   <section class="flow-strip" id="flow-strip" data-empty="true" aria-labelledby="flow-heading" hidden>
     <div class="flow-heading">
       <h2 id="flow-heading">Institutional flows</h2>
@@ -322,11 +336,26 @@ main{padding:4px var(--ml-gutter) var(--ml-gap)}
     <canvas id="beads"></canvas>
     <div class="slabel" id="lagl"></div><div class="slabel" id="leadl"></div>
     <div class="counts" id="counts"><div class="up">▲ BULLISH</div><div class="n up" id="nb">–</div><div class="down">▼ BEARISH</div><div class="n down" id="nr">–</div></div>
-    <div id="chips"></div>
+    <aside id="market-sidebar" tabindex="0" aria-label="Smart Money sectors, indices and structure breaks">
+      <section aria-labelledby="sidebar-index-heading">
+        <h2 id="sidebar-index-heading">Indices</h2>
+        <div id="sidebar-indices"></div>
+      </section>
+      <section aria-labelledby="sidebar-sector-heading">
+        <h2 id="sidebar-sector-heading">Sectors</h2>
+        <div id="chips"></div>
+      </section>
+      <section aria-labelledby="sidebar-detail-heading">
+        <h2 id="sidebar-detail-heading">Latest breaks</h2>
+        <button id="sidebar-clear" type="button" hidden>Clear sector</button>
+        <div id="sidebar-breaks"></div>
+      </section>
+    </aside>
     <div id="tiles"><div class="half" id="hbull"></div><div class="half" id="hbear"></div></div>
   </div>
   </div>
-  <div class="note">Lines: every F&amp;O stock's move since the open (green above, red below), indices dashed. Waterfall: every stock now, strongest at the top; the 20 strongest and 20 weakest connect to their tiles. Hover a line, a bar, a bead or a tile to follow one stock; hover a sector to see its stocks. Click to open its chart. Displacement = move since the open ÷ a normal day's range. Prices 2-3 s behind NSE (indices every 4 s, stocks every 12 s; Sensex 15 min late). A technical screen, not advice.</div>
+  <div class="cards" id="cards"></div>
+  <div class="note">The lines show moves since the open. The waterfall connects the strongest and weakest stocks to their five-minute tiles. Select a sector to list its stocks, or select a stock to open its chart. Displacement measures the move since the open relative to a normal day's range.</div>
 </main>
 <div id="tip"></div>
 <div id="modal"><div class="box" id="mbox">
@@ -346,7 +375,7 @@ main{padding:4px var(--ml-gutter) var(--ml-gap)}
     </div>
   </div>
   <div id="chart-history">
-  <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px"><span id="mtfs"></span><span style="width:10px"></span><span id="mlay"></span><span class="tctl"><select id="tstrat" hidden aria-label="Strategy"></select><span class="strategy-picker"><button type="button" id="strategy-button" aria-haspopup="menu" aria-controls="strategy-menu" aria-expanded="false" disabled>Choose strategy ▾</button><span id="strategy-menu" class="strategy-menu" role="menu" aria-label="Strategy" hidden></span></span><select id="texit" title="Exit rule"><option value="">Default exit</option><option value="rr15">Target 1.5R</option><option value="rr2">Target 2R</option><option value="rr3">Target 3R</option><option value="trail">Trailing stop</option><option value="eod">Hold to 15:15</option></select></span></div>
+  <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px"><span id="mtfs"></span><span style="width:10px"></span><span id="mlay"></span><span class="tctl"><select id="tstrat" hidden aria-label="Strategy"></select><span class="strategy-picker"><button type="button" id="strategy-button" aria-haspopup="menu" aria-controls="strategy-menu" aria-expanded="false" disabled>Choose strategy ▾</button><span id="strategy-menu" class="strategy-menu" role="menu" aria-label="Strategy" hidden></span></span><select id="texit" title="Exit rule"><option value="">Default exit</option><option value="rr15">Target 1.5R</option><option value="rr2">Target 2R</option><option value="rr3">Target 3R</option><option value="trail">Trailing stop</option><option value="eod">Hold to 15:15</option></select><button type="button" id="trade-history-jump" class="trade-history-jump" disabled>Trade history</button></span></div>
   <div id="open-ranked" class="open-ranked" hidden></div>
   <div id="strategy-ranking" class="strategy-ranking" role="status" hidden></div>
   <div id="swing-study" aria-label="Selected swing strategy indicators" hidden></div>
@@ -370,8 +399,8 @@ const AT_MIN = (() => { const q = new URLSearchParams(location.search).get("at")
 let REPLAY = null;          // {date, m, playing} while a past session is being replayed
 const nowMin = () => { if (REPLAY) return Math.max(5, REPLAY.m); if (AT_MIN) return AT_MIN; const m = clockMin(); return (D && D.market && D.market !== "open") || m < 1 || m > 375 ? 375 : m; };
 
-// ---------- ladder chart: each bar a column of short dashes up to its close ----------
-function ladder(cv, bars, opt = {}) {
+// ---------- five-minute charts for the stock tiles and index cards ----------
+function miniChart(cv, bars) {
   const dpr = devicePixelRatio || 1, W = cv.clientWidth, Hh = cv.clientHeight;
   if (!W || !Hh) return;
   cv.width = W * dpr; cv.height = Hh * dpr;
@@ -379,11 +408,14 @@ function ladder(cv, bars, opt = {}) {
   if (!bars || bars.length < 2) return;
   const lo = Math.min(...bars.map(b => b[2])), hi = Math.max(...bars.map(b => b[1])), pad = (hi - lo) * .08 || 1;
   const Y = v => Hh - 3 - (v - (lo - pad)) / ((hi + pad) - (lo - pad)) * (Hh - 6);
-  const n = bars.length, w = W / n, step = opt.step || 3, base = bars[0][0];
-  bars.forEach((b, i) => {
-    const up = b[3] >= base, top = Y(b[3]);
-    x.fillStyle = up ? (b[3] >= b[0] ? C.up : "#5cbf86") : (b[3] < b[0] ? C.down : "#e88a9a");
-    for (let y = Hh - 2; y > top; y -= step) x.fillRect(i * w + .5, y, Math.max(1, w - 1.2), 1.1);
+  const w = W / bars.length, body = Math.max(1, Math.min(w * .7, 7));
+  bars.forEach(([open, high, low, close], i) => {
+    const cx = Math.floor((i + .5) * w) + .5;
+    x.fillStyle = x.strokeStyle = close >= open ? C.up : C.down;
+    x.lineWidth = 1;
+    x.beginPath(); x.moveTo(cx, Y(high)); x.lineTo(cx, Y(low)); x.stroke();
+    const top = Y(Math.max(open, close)), bottom = Y(Math.min(open, close));
+    x.fillRect(cx - body / 2, top, body, Math.max(1, bottom - top));
   });
   const last = bars.at(-1)[3], ly = Y(last);
   x.strokeStyle = C.ink; x.setLineDash([2, 2]); x.lineWidth = 1; x.beginPath(); x.moveTo(0, ly); x.lineTo(W, ly); x.stroke(); x.setLineDash([]);
@@ -401,7 +433,7 @@ function cards() {
       <div class="px" style="position:absolute;right:0;top:22px;background:var(--ink);color:#fff;font-size:10.5px;font-weight:700;padding:1px 5px;z-index:2">${Number(x.ltp).toLocaleString("en-IN", {minimumFractionDigits: 2})} ◂</div>
       <div class="foot"><span><span class="muted">OB</span> <b>${ob ? Math.abs(ob.dist_pct) + "% " + (ob.dist_pct < 0 ? "below" : "above") : "–"}</b><br><span class="muted">LIQ</span> <b>${liq.swept && liq.swept.length ? liq.swept.join(", ") + " swept" : "not swept"}</b></span><span class="exp">${exp}</span></div></div>`;
   }).join("");
-  ["NIFTY", "BANKNIFTY", "SENSEX"].forEach(k => D.indices[k] && ladder($("ic_" + k), D.indices[k].bars, {step: 3}));
+  ["NIFTY", "BANKNIFTY", "SENSEX"].forEach(k => D.indices[k] && miniChart($("ic_" + k), D.indices[k].bars));
 }
 
 // ---------- geometry of the stage ----------
@@ -410,7 +442,7 @@ function geometry() {
   const st = $("stage"), W = st.clientWidth, Hs = st.clientHeight;
   const tilesW = Math.round(W * .37), wfW = Math.round(W * .065), gap = Math.round(W * .07);
   const chartR = W - tilesW - gap - wfW, beadsH = 84;
-  const CH = 118, L = CH + 34, T = beadsH + 16, B = Hs - 18;      // sector chips get their own column on the left
+  const CH = 151, L = CH + 35, T = beadsH + 16, B = Hs - 18;      // Leave space for the market sidebar.
   // the axis follows the day: as far up and down as the stocks went (outliers clipped), zero where it falls
   const vals = D.stocks.map(s => s.from_open).sort((a, b) => a - b), q = f => vals[Math.floor(f * (vals.length - 1))];
   const hiV = Math.max(.4, Math.min(8, q(.985))), loV = Math.min(-.4, Math.max(-8, q(.015)));
@@ -427,10 +459,14 @@ function tileHTML(s, big) {
   const r = s.read || {}, st = r.struct, side = s.side;
   const stars = Math.max(1, Math.min(5, Math.ceil(Math.abs(s.disp) / 0.8)));
   const tag = st ? `<span class="tag ${st.dir} ${st.type === "CHoCH" ? "choch" : ""}">${st.type} ${st.dir === "bull" ? "↑" : "↓"}</span>` : "";
-  const det = big ? `<div class="det">ST ${st ? `<b class="${st.dir === "bull" ? "up" : "down"}">${st.type} ${st.dir === "bull" ? "↑" : "↓"}</b> ${st.time}` : "–"}${r.ob ? `<br>OB ${Math.abs(r.ob.dist_pct)}% ${r.ob.dist_pct < 0 ? "below" : "above"}` : ""}${r.fvg ? `<br>FVG ${Math.abs(r.fvg.dist_pct)}% ${r.fvg.dist_pct < 0 ? "below" : "above"}` : ""}<br>LIQ ${s.liq && s.liq.length ? `<span style="color:var(--gold)">${s.liq.join(" + ")} swept</span>` : "not swept"}</div>` : "";
-  return `<div class="tile ${side} ${big ? "big" : ""}" data-s="${s.sym}" data-k="t:${s.sym}" data-v="${s.ltp}">
-    <canvas></canvas><div class="lab">${big ? `<span class="logo" style="color:${side === "bull" ? "var(--up)" : "var(--down)"}">${esc(s.sym[0])}</span>` : ""}<b style="display:inline">${esc(s.sym)}</b><br><span class="${s.pct >= 0 ? "up" : "down"}">${pc(s.pct)}</span>${big ? `<br><span class="stars ${side === "bull" ? "up" : "down"}">${"●".repeat(stars)}<span style="opacity:.25">${"●".repeat(5 - stars)}</span></span>` : `<br>${tag}`}</div>
-    <span class="rk ${side === "bull" ? "up" : "down"}">${String(s.rank).padStart(2, "0")}</span>${big || s.rank <= 7 ? `<span class="px" ${big ? 'style="bottom:46%"' : ""}>${s.ltp.toLocaleString("en-IN", {minimumFractionDigits: 2})}</span>` : ""}${det}</div>`;
+  const zone = z => z ? `${Math.abs(z.dist_pct)}% ${z.dist_pct < 0 ? "below" : "above"}` : "—";
+  const det = big ? `<div class="det">
+    <span>ST ${st ? `<b class="${st.dir === "bull" ? "up" : "down"}">${esc(st.type)} ${st.dir === "bull" ? "↑" : "↓"}</b> ${esc(st.time)}` : "—"}</span>
+    <span>OB ${zone(r.ob)}</span><span>FVG ${zone(r.fvg)}</span>
+    <span>LIQ ${s.liq?.length ? `${esc(s.liq.join(" + "))} swept` : "not swept"}</span></div>` : "";
+  return `<div class="tile ${side} ${big ? "big" : ""}" role="button" tabindex="0" aria-label="Open ${esc(s.sym)} chart" data-s="${esc(s.sym)}" data-k="t:${esc(s.sym)}" data-v="${s.ltp}">
+    <canvas aria-label="Five-minute price candles"></canvas><div class="lab"><b>${esc(s.sym)}</b><span class="${s.pct >= 0 ? "up" : "down"}">${pc(s.pct)}</span>${big ? `<br><span class="stars ${side === "bull" ? "up" : "down"}">${"●".repeat(stars)}<span style="opacity:.25">${"●".repeat(5 - stars)}</span></span>` : `<br>${tag}`}</div>
+    <span class="rk ${side === "bull" ? "up" : "down"}">${String(s.rank).padStart(2, "0")}</span>${big || s.rank <= 7 ? `<span class="px">${s.ltp.toLocaleString("en-IN", {minimumFractionDigits: 2})}</span>` : ""}${det}</div>`;
 }
 function tiles() {
   const g = G, half = (g.Hs - 6) / 2;
@@ -446,26 +482,90 @@ function tiles() {
   }
   document.querySelectorAll(".tile[data-s]").forEach(t => {
     const s = BY[t.dataset.s];
-    ladder(t.querySelector("canvas"), s && s.bars ? s.bars.slice(-36) : null, {step: t.classList.contains("big") ? 3 : 2.5});
+    miniChart(t.querySelector("canvas"), s?.bars?.slice(-36));
     t.onmouseenter = e => setH({type: "stock", key: t.dataset.s}, e);
     t.onmousemove = e => tip(BY[t.dataset.s], e);
     t.onmouseleave = () => setH(null);
     t.onclick = () => openChart(t.dataset.s);
+    t.onkeydown = e => {
+      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); t.click(); }
+    };
   });
 }
 
-// ---------- sector chips ----------
-function chips() {
-  const g = G;
-  $("chips").style.left = "0px"; $("chips").style.top = g.T + "px"; $("chips").style.height = (g.B - g.T) + "px"; $("chips").style.width = g.CH + "px";
-  const secs = D.sectors, room = Math.max(4, Math.floor((g.B - g.T + 2) / 21));
-  $("chips").innerHTML = secs.slice(0, room).map(s => `<div class="chip" data-sec="${esc(s.name)}"><div class="h"><span>${esc(s.name)}</span><span class="${s.pct >= 0 ? "up" : "down"}">${pc(s.pct)}</span></div>
-    <div class="seg">${"<i></i>".repeat(Math.min(s.up, 24))}${'<i class="d"></i>'.repeat(Math.min(s.down, 24))}</div></div>`).join("");
-  document.querySelectorAll(".chip").forEach(c => {
-    c.onmouseenter = () => setH({type: "sector", key: c.dataset.sec});
-    c.onmouseleave = () => setH(null);
-  });
+// ---------- scrollable indices, sectors and latest breaks ----------
+let pinnedSector = null;
+function updateSidebarRows(id, html) {
+  const list = $(id);
+  if (list.lastMarkup === html) return;
+  const active = list.querySelector("button:focus");
+  const key = active?.dataset.sec || active?.dataset.chart;
+  list.innerHTML = html;
+  list.lastMarkup = html;
+  if (key) {
+    const selector = active.dataset.sec ? "data-sec" : "data-chart";
+    list.querySelector(`button[${selector}="${CSS.escape(key)}"]`)?.focus({preventScroll:true});
+  }
 }
+
+function marketSidebar() {
+  const box = $("market-sidebar");
+  const scroll = box.scrollTop;
+  box.style.top = G.T + "px";
+  box.style.height = (G.B - G.T) + "px";
+  box.style.width = G.CH + "px";
+  updateSidebarRows("sidebar-indices", Object.entries(NAMES).map(([key, name]) => {
+    const row = D.indices[key];
+    return row ? `<button type="button" class="sidebar-row" data-chart="${key}"><span>${name}</span><b class="${row.pct >= 0 ? "up" : "down"}">${pc(row.pct)}</b></button>` : "";
+  }).join(""));
+  const sectors = [...D.sectors].sort((a, b) => b.pct - a.pct);
+  if (pinnedSector && !sectors.some(s => s.name === pinnedSector)) {
+    if (H?.type === "sector" && H.key === pinnedSector) H = null;
+    pinnedSector = null;
+  }
+  updateSidebarRows("chips", sectors.map(s => `<button type="button" class="chip" data-sec="${esc(s.name)}" title="${esc(s.name)}" aria-pressed="${s.name === pinnedSector}"><span class="h"><span>${esc(s.name)}</span><span class="${s.pct >= 0 ? "up" : "down"}">${pc(s.pct)}</span></span>
+    <span class="seg" aria-hidden="true">${"<i></i>".repeat(Math.min(s.up, 24))}${'<i class="d"></i>'.repeat(Math.min(s.down, 24))}</span></button>`).join(""));
+  document.querySelectorAll("#chips .chip").forEach(chip => {
+    chip.onmouseenter = () => { if (!pinnedSector) setH({type:"sector", key:chip.dataset.sec}); };
+    chip.onmouseleave = () => setH(null);
+  });
+  const heading = $("sidebar-detail-heading");
+  heading.textContent = pinnedSector || "Latest breaks";
+  $("sidebar-clear").hidden = !pinnedSector;
+  const ordered = pinnedSector
+    ? D.stocks.filter(s => s.sector === pinnedSector).sort((a, b) => b.pct - a.pct)
+    : D.stocks.filter(s => s.rank <= 20 && s.read?.struct?.time)
+        .sort((a, b) => b.read.struct.time.localeCompare(a.read.struct.time) || a.rank - b.rank);
+  updateSidebarRows("sidebar-breaks", ordered.map(s => {
+    const st = s.read?.struct;
+    const value = pinnedSector ? pc(s.pct) : `${esc(st.type)}${st.dir === "bull" ? "↑" : "↓"}`;
+    const up = pinnedSector ? s.pct >= 0 : st.dir === "bull";
+    return `<button type="button" class="sidebar-row" data-chart="${esc(s.sym)}">
+      ${pinnedSector ? "" : `<span class="muted">${esc(st.time)}</span>`}<span class="symbol">${esc(s.sym)}</span><b class="${up ? "up" : "down"}">${value}</b></button>`;
+  }).join("") || '<span class="muted">No recent breaks</span>');
+  box.scrollTop = scroll;
+  syncMarketHighlight();
+}
+
+$("market-sidebar").onclick = e => {
+  const button = e.target.closest("button");
+  if (!button || !G || !D) return;
+  if (button.dataset.chart) {
+    openChart(button.dataset.chart);
+    return;
+  }
+  const previous = pinnedSector;
+  const sector = button.dataset.sec;
+  pinnedSector = sector && sector !== previous ? sector : null;
+  setH(null);
+  marketSidebar();
+  if (pinnedSector) {
+    $("sidebar-clear").focus({preventScroll:true});
+    $("sidebar-detail-heading").scrollIntoView({block:"nearest", inline:"nearest"});
+  } else if (previous) {
+    document.querySelector(`#chips button[data-sec="${CSS.escape(previous)}"]`)?.focus();
+  }
+};
 
 // ---------- smooth moves between refreshes: values glide from the old reading to the new one ----------
 let PREV = {}, ANIM = {t0: 0, from: {}};
@@ -603,11 +703,6 @@ function beads() {
     const by = up ? ax - 6 - (k - 1) * 6 : ax + 6 + (k - 1) * 6;
     if (by < 2 || by > Hb - 2) continue;
     const m = matches(s);
-    if (s.trail != null && Math.abs(s.trail - FO(s)) > .15 && (!H || m)) {
-      const tx = X(s.trail), gr = x.createLinearGradient(tx, 0, bx, 0);
-      gr.addColorStop(0, up ? "rgba(47,158,95,0)" : "rgba(214,69,93,0)"); gr.addColorStop(1, up ? "rgba(47,158,95,.35)" : "rgba(214,69,93,.35)");
-      x.strokeStyle = gr; x.lineWidth = 3; x.beginPath(); x.moveTo(tx, by); x.lineTo(bx, by); x.stroke();
-    }
     x.fillStyle = H && !m ? (up ? "rgba(47,158,95,.15)" : "rgba(214,69,93,.15)") : H && H.type === "stock" ? C.ink : up ? C.up : C.down;
     x.beginPath(); x.arc(bx, by, H && H.type === "stock" && m ? 4.5 : 2.6, 0, 7); x.fill();
     BEADS.push({s, x: bx, y: by});
@@ -629,14 +724,25 @@ function beads() {
   $("counts").style.left = (W + 6) + "px";
 }
 
-// ---------- hover: one stock or one sector ----------
-function setH(h, e) {
-  const same = JSON.stringify(h) === JSON.stringify(H);
-  H = h;
+// ---------- hover and pinned sector ----------
+function syncMarketHighlight() {
+  document.querySelectorAll(".tile[data-s]").forEach(t => {
+    const s = BY[t.dataset.s];
+    t.classList.toggle("dim", Boolean(H) && !(s && matches(s)));
+    t.classList.toggle("hl", H?.type === "stock" && s?.sym === H.key);
+  });
+  document.querySelectorAll("#chips .chip").forEach(c => {
+    c.classList.toggle("on", c.dataset.sec === pinnedSector || (H?.type === "sector" && c.dataset.sec === H.key));
+    c.classList.toggle("dim", H?.type === "sector" && c.dataset.sec !== H.key);
+  });
+}
+
+function setH(h) {
   if (!h) $("tip").style.display = "none";
-  if (same) return;
-  document.querySelectorAll(".tile[data-s]").forEach(t => { const s = BY[t.dataset.s]; t.classList.toggle("dim", !!h && !(s && matches(s))); t.classList.toggle("hl", !!h && h.type === "stock" && s && s.sym === h.key); });
-  document.querySelectorAll(".chip").forEach(c => { c.classList.toggle("on", !!h && h.type === "sector" && c.dataset.sec === h.key); c.classList.toggle("dim", !!h && h.type === "sector" && c.dataset.sec !== h.key); });
+  const highlight = h || (pinnedSector ? {type:"sector", key:pinnedSector} : null);
+  if (H?.key === highlight?.key && H?.type === highlight?.type) return;
+  H = highlight;
+  syncMarketHighlight();
   draw(); beads();
 }
 function tip(s, e) {
@@ -653,7 +759,7 @@ function nearestLine(mx, my) {
   return best;
 }
 $("stage").addEventListener("mousemove", e => {
-  if (e.target.closest(".tile") || e.target.closest(".chip")) return;
+  if (e.target.closest(".tile,#market-sidebar")) return;
   const st = $("stage").getBoundingClientRect(), mx = e.clientX - st.left, my = e.clientY - st.top, g = G; if (!g) return;
   let sym = null;
   if (my < g.beadsH && mx < g.wfR) { let bd = 8; BEADS.forEach(b => { const d = Math.hypot(b.x - mx, b.y - my); if (d < bd) { bd = d; sym = b.s.sym; } }); }
@@ -662,7 +768,7 @@ $("stage").addEventListener("mousemove", e => {
   if (sym) { setH({type: "stock", key: sym}); tip(BY[sym], e); } else if (H && H.type === "stock") setH(null);
 });
 $("stage").addEventListener("mouseleave", () => setH(null));
-$("stage").addEventListener("click", e => { if (e.target.closest(".tile") || e.target.closest(".chip")) return; if (H && H.type === "stock") openChart(H.key); });
+$("stage").addEventListener("click", e => { if (e.target.closest(".tile,#market-sidebar")) return; if (H && H.type === "stock") openChart(H.key); });
 
 // ---------- data ----------
 const SEEN = {};
@@ -673,7 +779,7 @@ function render() {
   if (!D || !D.stocks || !D.stocks.length) return;
   G = geometry(); BY = Object.fromEntries(D.stocks.map(s => [s.sym, s]));
   $("nb").textContent = D.bull.length; $("nr").textContent = D.bear.length;
-  cards(); tiles(); chips(); flash();
+  cards(); tiles(); marketSidebar(); flash();
   animate();
   PREV = Object.fromEntries(D.stocks.map(x => [x.sym, [x.from_open, x.disp]]));
   if (H && H.type === "stock") setH({...H});
@@ -762,7 +868,7 @@ function fastRender() {
   const sig = D.bull.slice(0, 20).join() + "|" + D.bear.slice(0, 20).join();
   if (sig !== SIG) { SIG = sig; render(); return; }
   $("nb").textContent = D.bull.length; $("nr").textContent = D.bear.length;
-  cards(); chips();
+  cards(); marketSidebar();
   document.querySelectorAll(".tile[data-s]").forEach(t => {
     const s = BY[t.dataset.s]; if (!s) return;
     t.dataset.v = s.ltp;
@@ -945,7 +1051,18 @@ let MC, MS, MV, MSESSIONS, MD = null, MTF = "5m", MSYM = null, MQ = null;
 const LAY = {ob: true, fvg: true, structure: true, liquidity: true, vwap: true};
 const updateChartBookmark = () => window.stockBookmarks?.bindStar($("mbookmark"), isIdx(MSYM) ? null : MSYM);
 window.stockBookmarks?.onChange(updateChartBookmark);
-function openChart(sym, tf) { MSYM = sym; MTF = tf || (isIdx(sym) ? "5m" : "1d"); $("modal").style.display = "flex"; $("tip").style.display = "none"; loadChart(); clearInterval(MQ); MQ = setInterval(liveCandle, 3000); }
+function openChart(sym, tf, selection = null) {
+  if (!selection && savedSelection?.exit) {
+    if (strategyExitMemory.choose(BREADTH_STRATEGY) === BREADTH_SAVED) {
+      strategyExitMemory.remember(BREADTH_STRATEGY, savedSelection.exit);
+    }
+    if (TSTRAT === BREADTH_STRATEGY && TEXIT === BREADTH_SAVED) TEXIT = savedSelection.exit;
+  }
+  savedSelection = selection;
+  MSYM = sym; MTF = tf || (isIdx(sym) ? "5m" : "1d");
+  $("modal").style.display = "flex"; $("tip").style.display = "none";
+  loadChart(); clearInterval(MQ); MQ = setInterval(liveCandle, 3000);
+}
 function closeChart() { upstoxChart.close(); picker.close(); $("modal").querySelector(".open-trade-dialog")?.close(); $("modal").style.display = "none"; clearInterval(MQ); render(); }
 $("mdata").onclick = () => { closeChart(); if (window.showDataPanel) window.showDataPanel().catch(() => {}); else location.href = "/data-admin.html"; };
 $("mx").onclick = closeChart; $("modal").onclick = e => { if (e.target.id === "modal") closeChart(); };
@@ -996,6 +1113,7 @@ async function loadChart(options = {}) {
     if (seq !== loadChart.sequence) return;
     chartUpdates.failed(e.message);
     $("mlv").textContent = "Chart download failed. Previous chart data may still be visible.";
+    if (LAY.trades) await tload();
   }
 }
 async function loadChartData(seq, view) {
@@ -1087,6 +1205,8 @@ function levels() {
 const IDX = new Set(["NIFTY", "BANKNIFTY", "SENSEX", "FINNIFTY", "MIDCPNIFTY"]);
 const isIdx = s => IDX.has(s) || String(s || "").startsWith("^");
 let SLIST = null, SEXITS = {}, SDEFAULTS = {}, TLIST = null, TR = null, RANKING = null, TSTRAT = "candidate", TEXIT = "", TH = null, TT0 = 0, SMK = [], TSEQ = 0;
+let savedSelection = null;
+const strategyExitMemory = createStrategyExitMemory();
 const picker = createStrategyPicker($("tstrat"), $("strategy-button"), $("strategy-menu"));
 const calculator = createCapitalCalculator($("tpanel"), tload);
 const swingStudy = createSwingChartStudy($("swing-study"), () => MC);
@@ -1096,7 +1216,7 @@ function tlevels() {
   if (!LAY.trades || !TR || !tradesMatchChart()) return [];
   const lv = [], ts = MC.timeScale();
   for (const t of TR.trades) {
-    if (t.status !== "CLOSED" && visibleTradeSpan(t, ts, ts.width(), tradeBar)) lv.push(t.stop, t.target, t.p_in);
+    if ((t.status !== "CLOSED" || t === TR.selected) && visibleTradeSpan(t, ts, ts.width(), tradeBar)) lv.push(t.stop, t.target, t.p_in);
   }
   if (visibleSwingSetup(TR, ts, MSESSIONS)) lv.push(TR.state.trigger, TR.state.stop, TR.state.target);
   return lv.filter(v => v != null && isFinite(v));
@@ -1132,9 +1252,34 @@ async function tload() {
   const seq = ++TSEQ, sym = MSYM, tf = MTF, idx = isIdx(sym);
   try {
     if (idx && !TLIST) TLIST = (await fetchTradeData("/api/lab/summary?catalog=1")).list || [];
-    if (!idx && !SLIST) { const s = await fetchTradeData("/api/lab/swing?catalog=1"); SLIST = s.list || []; SEXITS = s.exits || {}; SDEFAULTS = s.default_exits || {}; }
+    if (!idx && !SEXITS?.breadth_run30) { const s = await fetchTradeData("/api/lab/swing?catalog=1"); SLIST = s.list || []; SEXITS = s.exits || {}; SDEFAULTS = s.default_exits || {}; }
     if (seq !== TSEQ || sym !== MSYM) return;
     const list = (idx ? TLIST : SLIST) || [];
+    if (!idx && TSTRAT === BREADTH_STRATEGY && !TEXIT) TEXIT = strategyExitMemory.choose(TSTRAT, {defaults:SDEFAULTS});
+    if (!idx && TSTRAT === BREADTH_STRATEGY && TEXIT === BREADTH_SAVED) {
+      // Use the report that rendered the clicked row, even if the running
+      // server still offers only the original 1 ATR exit for stock replays.
+      if (savedSelection?.sym !== sym) savedSelection = {sym};
+      const choice = savedSelection;
+      tsel(false, []);
+      $("strategy-button").disabled = false;
+      const report = choice.report || await fetchTradeData(choice.exit === "breadth_growth30" ? "/swing-growth.json" : "/swing-recent.json");
+      if (seq !== TSEQ || sym !== MSYM) return;
+      const result = savedSwingChart(report, sym, choice.entry);
+      choice.report = report;
+      if (!TR?.saved) {
+        TT0 = performance.now();
+        choice.focused = false;
+      }
+      TR = result;
+      tpanel(); tmarks();
+      if (!choice.focused && TR.selected) choice.focused = focusSwingTrade(TR.selected);
+      return;
+    }
+    if (!idx && TSTRAT === BREADTH_STRATEGY && ["breadth_run30","breadth_growth30"].includes(TEXIT) && !SEXITS[TEXIT]) {
+      tsel(false, []);
+      throw Error("Restart Market Lab to run the 30-session stock backtest, or open a saved trade in Swing Lab.");
+    }
     if (idx && TSTRAT === candidateName(true)) TSTRAT = "candidate";
     if (TSTRAT !== "candidate" && !list.includes(TSTRAT)) TSTRAT = "candidate";
     if (TEXIT && !(idx ? ["rr15", "rr2", "rr3", "trail", "eod"].includes(TEXIT) : swingExitOptions().some(([key]) => key === TEXIT))) TEXIT = "";
@@ -1145,6 +1290,9 @@ async function tload() {
     if (!idx) calculator.addTo(q);
     const r = await fetchTradeData("/api/lab/trades?" + q);
     if (seq !== TSEQ || sym !== MSYM) return;            // a newer chart was opened meanwhile
+    if (TSTRAT === BREADTH_STRATEGY && TEXIT && !r.note && (r.strat !== TSTRAT || r.exit !== TEXIT)) {
+      throw Error("The server returned a different exit. Restart Market Lab and refresh.");
+    }
     if (!TR || TR.sym !== r.sym || TR.strat !== r.strat || TR.exit !== r.exit) TT0 = performance.now();
     TR = r;
     if (!idx) {
@@ -1162,24 +1310,63 @@ async function tload() {
 }
 function candidateName(idx) { return idx ? "ORB 15m" : "VCP tightening break"; }
 function swingExitOptions() {
-  return Object.entries(SEXITS).filter(([key]) => !Object.values(SDEFAULTS).includes(key) || key === SDEFAULTS[TSTRAT]);
+  const choices = swingExitChoices(SEXITS, TSTRAT);
+  if (TSTRAT === BREADTH_STRATEGY) choices.unshift([BREADTH_SAVED,
+    savedSelection?.exit === "breadth_growth30" ? "Experimental · Saved Swing Lab trades" : "Swing Lab · +10.5% / 30 sessions"]);
+  return choices;
 }
 function tsel(idx, top) {
   picker.render((idx ? TLIST : SLIST) || [], candidateName(idx), TSTRAT, top, {stock: !idx});
-  $("texit").innerHTML = '<option value="">Default exit</option>' + (idx ? [["rr15", "Target 1.5R"], ["rr2", "Target 2R"], ["rr3", "Target 3R"], ["trail", "Trailing stop"], ["eod", "Hold to 15:15"]] : swingExitOptions())
-    .map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join("");
-  $("tstrat").value = TSTRAT; $("texit").value = TEXIT;
+  const breadth = !idx && TSTRAT === BREADTH_STRATEGY;
+  $("texit").title = breadth ? "Strategy version and exit rule" : "Exit rule";
+  $("texit").setAttribute("aria-label", $("texit").title);
+  const options = idx ? [["rr15", "Target 1.5R"], ["rr2", "Target 2R"], ["rr3", "Target 3R"], ["trail", "Trailing stop"], ["eod", "Hold to 15:15"]] : swingExitOptions();
+  $("texit").replaceChildren();
+  if (!breadth) $("texit").add(new Option("Default exit", ""));
+  for (const [key, label] of options) {
+    const prefix = breadth && key !== BREADTH_SAVED ? "Stock only · " : "";
+    $("texit").add(new Option(prefix + label, key));
+  }
+  $("tstrat").value = TSTRAT; $("texit").value = TEXIT || (!idx && SDEFAULTS[TSTRAT]) || "";
 }
-$("tstrat").onchange = e => { const prev = TSTRAT; TSTRAT = e.target.value;
-  TEXIT = e.target.selectedOptions[0]?.dataset.exit || SDEFAULTS[TSTRAT] ||
-    (SDEFAULTS[prev] ? "" : TEXIT); TR = null; TH = null; tload(); };
-$("texit").onchange = e => { TEXIT = e.target.value; TR = null; TH = null; tload(); };
+function selectChartStrategy(strategy, exit) {
+  strategyExitMemory.remember(TSTRAT, TEXIT || SDEFAULTS[TSTRAT] || "");
+  TSTRAT = strategy;
+  TEXIT = strategyExitMemory.choose(strategy, {explicit:exit, defaults:SDEFAULTS});
+  strategyExitMemory.remember(TSTRAT, TEXIT);
+  LAY.trades = true;
+  TR = null;
+  TH = null;
+  if (strategy === BREADTH_STRATEGY && MTF !== "1d") {
+    MTF = "1d";
+    loadChart();
+  } else tload();
+}
+$("tstrat").onchange = e => {
+  const strategy = e.target.value;
+  const exit = strategyExitMemory.choose(strategy, {ranked:e.target.selectedOptions[0]?.dataset.exit, defaults:SDEFAULTS});
+  selectChartStrategy(strategy, exit);
+};
+$("trade-history-jump").onclick = () => {
+  const history = $("chart-trade-history");
+  history?.scrollIntoView({block:"nearest"});
+  history?.focus({preventScroll:true});
+};
+$("texit").onchange = e => selectChartStrategy(TSTRAT, e.target.value);
 setInterval(() => { if ($("modal").style.display === "flex" && !upstoxChart.active()) tload(); }, 60000);
 function tradesMatchChart() {
   return TR?.sym === MSYM && MD?.sym === MSYM && MD.tf === MTF && (!TR.swing || MTF === "1d");
 }
 function tradeBar(time) {
   return TR?.swing && MTF === "1d" ? MSESSIONS?.get(swingSession(time)) ?? time : time;
+}
+function focusSwingTrade(t) {
+  if (!tradesMatchChart()) return false;
+  const k = MD.candles.findIndex(c => c.time === tradeBar(t.t_in));
+  if (k < 0) return false;
+  const pad = TR.saved ? 18 : 60;
+  MC.timeScale().setVisibleLogicalRange({from:Math.max(0, k - pad), to:k + (TR.saved ? t.days : 0) + pad});
+  return true;
 }
 function tmarks() {
   if (!MS || !MD) return;
@@ -1222,7 +1409,7 @@ function tdraw(x, pw) {
     const a = span.start, b = a + Math.max(open ? 60 : 16, span.end - a) * ease;
     const yE = MS.priceToCoordinate(t.p_in), yS = MS.priceToCoordinate(t.stop), yT = t.target != null ? MS.priceToCoordinate(t.target) : null;
     if (yE == null || yS == null) return;
-    const hot = TH === t;
+    const hot = TH === t || TR.selected === t;
     x.globalAlpha = open ? .6 + .4 * Math.abs(Math.sin(now / 420)) : hot ? 1 : .82;
     if (yT != null) { x.fillStyle = hot ? "rgba(34,160,90,.30)" : "rgba(34,160,90,.17)"; x.fillRect(a, Math.min(yE, yT), b - a, Math.abs(yT - yE)); }
     x.fillStyle = hot ? "rgba(220,63,84,.30)" : "rgba(220,63,84,.17)"; x.fillRect(a, Math.min(yE, yS), b - a, Math.abs(yS - yE));
@@ -1252,18 +1439,15 @@ function tpanel() {
   const el = $("trade-content"); if (!el) return;
   const stock = Boolean(MSYM) && !isIdx(MSYM);
   const current = TR?.sym && TR.sym !== MSYM ? null : TR;
-  renderOpenRanked($("open-ranked"), stock, RANKING?.sym === MSYM ? RANKING : current, choice => {
-    LAY.trades = true;
-    TSTRAT = choice.strategy === candidateName(false) ? "candidate" : choice.strategy;
-    TEXIT = choice.exit_mode;
-    TR = null;
-    TH = null;
-    tload();
+  const saved = LAY.trades && TSTRAT === BREADTH_STRATEGY && TEXIT === BREADTH_SAVED;
+  $("trade-history-jump").disabled = !LAY.trades || !current || Boolean(current.note || current.error);
+  renderOpenRanked($("open-ranked"), stock && !saved, RANKING?.sym === MSYM ? RANKING : current, choice => {
+    selectChartStrategy(choice.strategy === candidateName(false) ? "candidate" : choice.strategy, choice.exit_mode);
   });
-  renderStockRanking($("strategy-ranking"), LAY.trades && stock, RANKING?.sym === MSYM ? RANKING : current);
+  renderStockRanking($("strategy-ranking"), LAY.trades && stock && !saved, RANKING?.sym === MSYM ? RANKING : current);
   const sessions = MD?.sym === MSYM && MD?.tf === "1d" && MTF === "1d" ? MSESSIONS : null;
   swingStudy.show(LAY.trades && current?.sym === MSYM ? current : null, sessions);
-  calculator.show(LAY.trades && TR?.sym === MSYM ? TR : null);
+  calculator.show(LAY.trades && !saved && TR?.sym === MSYM ? TR : null);
   if (!LAY.trades) {
     el.innerHTML = `<div class="tt"><span>${isIdx(MSYM) ? "NIFTY INTRADAY" : "SWING SYSTEM"}</span><span>off</span></div>
       <button class="ton">▶ Show ${isIdx(MSYM) ? "intraday" : "swing"} trades &amp; risk:reward</button>`;
@@ -1271,19 +1455,26 @@ function tpanel() {
     return;
   }
   if (!current) { el.innerHTML = '<div class="tt"><span>TRADES</span></div><div class="muted" style="font-size:11px;margin-top:4px">Loading…</div>'; return; }
-  const head = `<div class="tt"><span>${stock ? "SWING SYSTEM" : "NIFTY INTRADAY"}</span><span>${TR.cost_pct ? "after " + TR.cost_pct + "% costs" : ""}</span></div>`;
+  const head = saved ? `<div class="tt"><span>SWING LAB · SIMULATED</span><span>${esc(TR.as_of)}</span></div>`
+    : `<div class="tt"><span>${stock ? "SWING SYSTEM" : "NIFTY INTRADAY"}</span><span>${TR.cost_pct ? "after " + TR.cost_pct + "% costs" : ""}</span></div>`;
   if (TR.note || TR.error) { el.innerHTML = head + `<div class="muted" style="font-size:11px;margin-top:4px">${esc(TR.note || TR.error)}</div>`; return; }
   const s = TR.summary || {}, list = TR.trades.map((t, i) => [t, i]).reverse();
   const tm = t => new Date(t * 1000).toLocaleString("en-IN", TR.swing ? {timeZone: "Asia/Kolkata", day: "2-digit", month: "short", year: "2-digit"} : {timeZone: "Asia/Kolkata", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit"});
   const hold = TR.days_held && TR.days_held.length ? Math.round(TR.days_held.reduce((a, b) => a + b, 0) / TR.days_held.length) : null;
-  el.innerHTML = head + `<div class="tn${TR.strat === BREADTH_STRATEGY ? " breadth-strategy" : ""}">${TR.candidate ? "★ " : ""}${esc(TR.strat)} <span class="muted">· ${TR.swing ? "exit " + esc(TR.exit_name) : ({rr15: "target 1.5R", rr2: "target 2R", rr3: "target 3R", trail: "trailing stop", eod: "hold to 15:15"})[TR.exit]}</span></div>
+  const overview = saved ? savedSwingSummary(TR.selected) : `
     ${TR.swing ? renderSwingState(TR) : ""}
-    <div class="ts"><div>Trades<b>${s.n || 0}</b></div><div>Win rate<b>${s.win != null ? s.win + "%" : "–"}</b></div><div>Net<b class="${(s.totR || 0) >= 0 ? "up" : "down"}">${(s.totR || 0) > 0 ? "+" : ""}${s.totR || 0}R</b></div>
-      ${TR.swing ? `<div>Sum of trades<b class="${(s.pct || 0) >= 0 ? "up" : "down"}">${(s.pct || 0) > 0 ? "+" : ""}${s.pct || 0}%</b></div><div>Avg / trade<b class="${(s.avgR || 0) >= 0 ? "up" : "down"}">${s.avgR != null ? (s.avgR > 0 ? "+" : "") + s.avgR + "R" : "–"}</b></div><div>Avg hold<b>${hold != null ? hold + "d" : "–"}</b></div>` : ""}</div>
-    <div class="tl">${list.map(([t, i]) => `<div class="tr ${t.status !== "CLOSED" ? "live" : ""}" data-i="${i}"><span>${tm(t.t_in)} <b class="${t.side > 0 ? "up" : "down"}">${t.side > 0 ? "LONG" : "SHORT"}</b></span><span>${t.status === "CLOSED" ? `${t.p_in} → ${t.p_out} <b class="${t.R > 0 ? "up" : "down"}">${t.R > 0 ? "+" : ""}${t.R}R${t.pct != null ? ` ${t.pct > 0 ? "+" : ""}${t.pct}%` : ""}</b>${TR.swing ? ' <button type="button" class="open-trade-action historical-trade-action" aria-haspopup="dialog">View details</button>' : ""}` : `<b style="color:#2563eb">${t.status}</b> ${t.p_in} · SL ${t.stop}${t.status === "OPEN" && TR.swing ? ' <button type="button" class="open-trade-action" aria-haspopup="dialog">View details</button>' : ""}`}</span></div>`).join("") || '<div class="muted" style="font-size:11px;margin:4px 0">No trades for this strategy in the history.</div>'}</div>
+    ${TR.strat === BREADTH_STRATEGY ? '<div class="muted">Single-stock backtest · All signals · ₹1 lakh cost estimate</div>' : ""}
+    ${TR.strat === BREADTH_STRATEGY ? breadthScore(s) : `<div class="ts"><div>Trades<b>${s.n || 0}</b></div><div>Win rate<b>${s.win != null ? s.win + "%" : "–"}</b></div><div>Net<b class="${(s.totR || 0) >= 0 ? "up" : "down"}">${(s.totR || 0) > 0 ? "+" : ""}${s.totR || 0}R</b></div></div>`}
+    ${TR.swing ? `<div class="ts"><div>Sum of trades<b class="${(s.pct || 0) >= 0 ? "up" : "down"}">${(s.pct || 0) > 0 ? "+" : ""}${s.pct || 0}%</b></div><div>Avg / trade<b class="${(s.avgR || 0) >= 0 ? "up" : "down"}">${s.avgR != null ? (s.avgR > 0 ? "+" : "") + s.avgR + "R" : "–"}</b></div><div>Avg hold<b>${hold != null ? hold + "d" : "–"}</b></div></div>` : ""}
+  `;
+  el.innerHTML = head + `<div class="tn${TR.strat === BREADTH_STRATEGY ? " breadth-strategy" : ""}">${TR.candidate ? "★ " : ""}${esc(TR.strat)} <span class="muted">· ${TR.swing ? "exit " + esc(swingExitLabel(TR.exit, TR.exit_name)) : ({rr15: "target 1.5R", rr2: "target 2R", rr3: "target 3R", trail: "trailing stop", eod: "hold to 15:15"})[TR.exit]}</span></div>
+    ${overview}
+    <div class="tt trade-history-heading"><span>${saved ? "Swing Lab · All years" : "Trade history"}</span><span>${s.n || 0} closed</span></div>
+    <div class="tl" id="chart-trade-history" role="region" aria-label="Trade history" tabindex="0">${list.map(([t, i]) => `<div class="tr ${t.status !== "CLOSED" ? "live" : ""}" data-i="${i}"><span>${tm(t.t_in)} <b class="${t.side > 0 ? "up" : "down"}">${t.side > 0 ? "LONG" : "SHORT"}</b></span><span>${t.status === "CLOSED" ? `${t.p_in} → ${t.p_out} <b class="${t.R > 0 ? "up" : "down"}">${t.R > 0 ? "+" : ""}${t.R}R${t.pct != null ? ` ${t.pct > 0 ? "+" : ""}${t.pct}%` : ""}</b>${tradeGoalLabel(t)}${TR.swing ? ' <button type="button" class="open-trade-action historical-trade-action" aria-haspopup="dialog">View details</button>' : ""}` : `<b style="color:#2563eb">${t.status}</b> ${t.p_in} · SL ${t.stop}${t.status === "OPEN" && TR.swing ? ' <button type="button" class="open-trade-action" aria-haspopup="dialog">View details</button>' : ""}`}</span></div>`).join("") || `<div class="muted" style="font-size:11px;margin:4px 0">No simulated trades for ${esc(MSYM)} with this strategy and exit.</div>`}</div>
     ${TR.swing ? "" : `<div class="warn">Nifty intraday: paper trading only. It was about break-even over 3 years after costs.</div>`}`;
   el.querySelectorAll(".tr").forEach(r => {
     const t = TR.trades[+r.dataset.i];
+    if (TR.selected === t) r.classList.add("selected");
     const details = r.querySelector(".open-trade-action");
     if (details) {
       details.onclick = event => {
@@ -1301,7 +1492,14 @@ function tpanel() {
     const entry = tradeBar(t.t_in);
     if (MD && MD.candles.length && entry < MD.candles[0].time) { r.style.opacity = .55; r.title = "Older than this chart's history"; }
     r.onmouseenter = () => { TH = t; }; r.onmouseleave = () => { TH = null; };
-    r.onclick = () => { if (!tradesMatchChart() || !MD.candles.length || entry < MD.candles[0].time) return; const k = MD.candles.findIndex(c => c.time >= entry); if (k >= 0) MC.timeScale().setVisibleLogicalRange({from: k - 60, to: k + 60}); };
+    r.onclick = () => {
+      if (TR.saved && TR.selected !== t) {
+        savedSelection.entry = t.entry_date;
+        TR.selected = t;
+        tpanel();
+      }
+      focusSwingTrade(t);
+    };
   });
 }
 
@@ -1320,6 +1518,11 @@ async function rload() {
     if (seq !== RSEQ || sym !== MSYM) return;
     if (r.error) { el.innerHTML = ""; return; }
     RPT = r; rdraw();
+    const records = await PriceExtremes.load(sym);
+    if (seq !== RSEQ || sym !== MSYM || RPT !== r) return;
+    r.price_extremes = records;
+    const holder = el.querySelector("[data-price-extremes]");
+    if (holder) holder.innerHTML = PriceExtremes.render(records);
   } catch (e) { if (seq === RSEQ) el.innerHTML = '<div class="rp"><div class="muted">Research note unavailable right now.</div></div>'; }
 }
 function ring(score, grade) {
@@ -1373,6 +1576,7 @@ function rdraw() {
         <div class="rp-kv"><div>Market value<b>₹${rf(r.mcap_cr)} cr</b></div><div>Price ÷ yearly profit (P/E)<b>${rf(r.pe, 1)}×</b><span>sector ~${rf(r.sector_pe, 1)}×</span></div>
           ${r.financial ? `<div>Debt check<b>n/a</b><span>banks & lenders borrow by design</span></div>` : `<div>Debt ÷ own capital<b class="${(r.balance.de ?? 0) < 1 ? "up" : "down"}">${rf(r.balance.de, 2)}×</b><span>last detailed filing ${esc(r.balance.as_of || "–")} · own business</span></div>`}
           <div>Delivery today<b>${rf(r.delivery, 1)}%</b><span>shares actually taken home</span></div></div>
+        <div data-price-extremes>${PriceExtremes.render(r.price_extremes)}</div>
         ${peVs ? `<div class="rp-gl"><span>Cheaper than sector</span><span>Same</span><span>Costlier</span></div><div class="rp-g"><i style="left:${Math.max(2, Math.min(98, (peVs - .4) / 1.6 * 100))}%"></i></div>` : ""}
         ${pos != null ? `<div class="h" style="margin-top:10px">52-WEEK RANGE</div><div class="rp-rg"><span>₹${rf(lo, 1)}</span><div><i style="left:${pos}%"></i></div><span>₹${rf(hi, 1)}</span></div>` : ""}
         <div class="rp-kv" style="margin-top:6px"><div>1-year return<b class="${(tech.ret1y || 0) >= 0 ? "up" : "down"}">${rsg(tech.ret1y, 1)}%</b></div><div>vs Nifty (3 months)<b class="${(tech.rs63 || 0) >= 0 ? "up" : "down"}">${rsg(tech.rs63, 1)}</b></div></div></div>
@@ -1393,13 +1597,16 @@ function rdraw() {
   el.querySelectorAll(".rp-t tr[data-s]").forEach(tr => tr.onclick = () => { MSYM = tr.dataset.s; typeof loadChart === "function" ? loadChart() : mload(); });
 }
 
-window.labShow = (sym, strat, tf, exit, {leaderboard = false} = {}) => {
+window.labShow = (sym, strat, tf, exit, {leaderboard = false, entry, report} = {}) => {
   upstoxChart.close();
+  strategyExitMemory.remember(TSTRAT, TEXIT || SDEFAULTS[TSTRAT] || "");
   // Only the historical leaderboard scores the unfiltered VCP rule.
   TSTRAT = !strat || (!leaderboard && strat === candidateName(isIdx(sym))) ? "candidate" : strat;
-  TEXIT = exit || "";
+  const saved = strat === BREADTH_STRATEGY && ["breadth_run30","breadth_growth30"].includes(exit) && entry;
+  TEXIT = strategyExitMemory.choose(TSTRAT, {explicit:saved ? BREADTH_SAVED : exit, defaults:SDEFAULTS});
+  strategyExitMemory.remember(TSTRAT, TEXIT);
   LAY.trades = true;
-  openChart(sym, tf);
+  openChart(sym, saved ? "1d" : tf, saved ? {sym, entry, report, exit} : null);
 };
 window.openChart = openChart;     // tiles and cards call it from their HTML
 window.showUpdatedChart = (sym, tf) => openChart(sym, tf);

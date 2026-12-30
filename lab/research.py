@@ -65,6 +65,36 @@ def balance(sym):
         return {}
 
 
+def _company_words(text):
+    text = re.sub(r"\([^)]*\)", " ", text.casefold()).replace("&", " and ")
+    return re.findall(r"[^\W_]+", text)
+
+
+def _company_key(name):
+    words = _company_words(name)
+    if words and words[0] == "the":
+        words = words[1:]
+    if words and words[-1] in {"ltd", "limited"}:
+        words = words[:-1]
+    return words
+
+
+def _wiki_matches(name, title, extract):
+    """Check the company name against the page title or the subject of its first sentence."""
+    want = _company_key(name)
+    if not want:
+        return False
+    if _company_key(title) == want:
+        return True
+    words = _company_words(extract[:350])
+    if words and words[0] == "the":
+        words = words[1:]
+    rest = words[len(want):]
+    if rest and rest[0] in {"ltd", "limited"}:
+        rest = rest[1:]
+    return words[:len(want)] == want and bool(rest) and rest[0] in {"is", "was"}
+
+
 def wiki(name):
     """Two or three sentences about the company from Wikipedia."""
     if not name:
@@ -73,18 +103,22 @@ def wiki(name):
     try:
         s = M.get_json("https://en.wikipedia.org/w/api.php?action=query&list=search&format=json&srlimit=3&srsearch=" +
                        urllib.parse.quote(f'{short} company India'), 15)
-        for hit in s.get("query", {}).get("search", []):
-            title = hit["title"]
-            words = [w for w in re.findall(r"[a-z]+", short.lower()) if len(w) > 2][:3]
-            if not any(w in title.lower() for w in words):
-                continue
-            p = M.get_json("https://en.wikipedia.org/api/rest_v1/page/summary/" + urllib.parse.quote(title.replace(" ", "_")), 15)
-            ext = p.get("extract") or ""
-            if ext:
-                sent = re.split(r"(?<=[.!?])\s+", ext)
-                return {"text": " ".join(sent[:3]), "url": (p.get("content_urls") or {}).get("desktop", {}).get("page"), "title": title}
     except Exception:
         return None
+    for hit in (s or {}).get("query", {}).get("search", []):
+        title = hit.get("title")
+        if not title:
+            continue
+        try:
+            page = M.get_json("https://en.wikipedia.org/api/rest_v1/page/summary/" + urllib.parse.quote(title.replace(" ", "_"), safe=""), 15)
+        except Exception:
+            continue
+        extract = (page or {}).get("extract") or ""
+        title = (page or {}).get("title") or title
+        if extract and _wiki_matches(name, title, extract):
+            sentences = re.split(r"(?<=[.!?])\s+", extract)
+            return {"text": " ".join(sentences[:3]),
+                    "url": (page.get("content_urls") or {}).get("desktop", {}).get("page"), "title": title}
     return None
 
 
@@ -317,7 +351,11 @@ def report(sym, fresh=False):
     if not p.is_relative_to(root):
         raise ValueError("Research cache path is outside the configured data directory.")
     if not fresh and p.exists() and time.time() - p.stat().st_mtime < 12 * 3600:
-        return json.loads(p.read_text())
+        cached = json.loads(p.read_text())
+        article = cached.get("wiki")
+        if article and not _wiki_matches(cached.get("name") or "", article.get("title") or "", article.get("text") or ""):
+            cached["wiki"] = None
+        return cached
     r = build(sym)
     p.write_text(json.dumps(r, default=float))
     return r

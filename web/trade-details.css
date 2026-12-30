@@ -88,6 +88,8 @@
 #modal .box .tctl{flex-wrap:wrap;max-width:100%;align-items:center}
 #modal .box :is(#mtfs,#mlay){display:inline-flex;flex-wrap:wrap;gap:3px}
 #modal .box .tctl select{max-width:100%}
+#modal .box .trade-history-jump{font:600 11.5px Inter,system-ui,sans-serif;color:var(--ink);background:var(--card,#fff);border:1px solid var(--line);border-radius:6px;padding:3px 8px;cursor:pointer}
+#modal .box .trade-history-jump:disabled{opacity:.55;cursor:default}
 #modal .box .strategy-picker{min-width:0;max-width:100%}
 #modal .box #strategy-button{max-width:100%;overflow-wrap:anywhere}
 #modal .box #strategy-menu{max-width:calc(100vw - 80px)}

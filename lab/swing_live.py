@@ -14,7 +14,7 @@ from . import capital as capital_sim
 from . import momentum, opportunities
 from . import swing as S
 from .swing import replay as _replay
-from . import swing_breadth, swing_chart
+from . import swing_breadth, swing_chart, swing_challenge, swing_growth
 from . import swing_pf as P
 from sm import data_control as DC
 
@@ -31,7 +31,7 @@ OUT = M.DATA / "swing_summary.json"
 STATE = {"live": None}
 EXIT_NAMES = {"trail3": "3-ATR trailing stop", "ema20": "close under 20 EMA", "rr2_20": "2R or 20 days", "rr3_40": "3R or 40 days",
               "time5": "5 days", "time10": "10 days", "mr5": "close above 5 SMA",
-              swing_breadth.EXIT: swing_breadth.EXIT_LABEL}
+              **swing_breadth.EXIT_LABELS}
 RANK_EXIT = "rr3_40"
 RADAR_ALTERNATIVES = ("Bull flag", "Pullback to 20 EMA")
 MIN_SCORE_TRADES = 3
@@ -94,6 +94,12 @@ def _net_r(entry, risk, px):
     return float(((px - entry) / entry - S.COST) * entry / risk)
 
 
+def _win(strat, net, sessions):
+    if strat == swing_breadth.NAME:
+        return bool(swing_breadth.trade_goal(net * 100, sessions))
+    return bool(net > 0)
+
+
 def trades_for(sym, strat=None, exit_mode=None, nifty=None, *, include_top=True, capital=None,
                year=None, mode="compound"):
     amount = capital_sim.parse_amount(capital) if capital is not None else None
@@ -102,7 +108,7 @@ def trades_for(sym, strat=None, exit_mode=None, nifty=None, *, include_top=True,
     candidate = strat in (None, "", "candidate")
     is_breadth = strat == swing_breadth.NAME
     if is_breadth:
-        exit_mode = exit_mode if exit_mode in S.EXITS else swing_breadth.EXIT
+        exit_mode = exit_mode if exit_mode in EXIT_NAMES else swing_breadth.EXIT
     else:
         strat = strat if strat in S.STRATS else CAND["strat"]
         exit_mode = exit_mode if exit_mode in S.EXITS else CAND["exit"] if strat == CAND["strat"] else "trail3"
@@ -165,14 +171,14 @@ def _stock_replay(sym, d, f, strat, exit_mode, candidate, *, amount=None, year=N
     as_of = d.index[-1].date().isoformat()
     ts = np.asarray(d.index.tz_convert("UTC").tz_localize(None).values.astype("datetime64[s]").astype("int64"))
     dates = d.index.strftime("%Y-%m-%d") if include_indicators else None
-    out, rs, fills = [], [], []
+    out, rs, fills, returns = [], [], [], []
     cutoff = len(d) - 1
     if amount is not None and year is not None:
         sessions = np.flatnonzero(d.index.year == year)
         cutoff = int(sessions[-1]) if len(sessions) else -1
     levels = {"Bull flag": ("Flag high", pd.Series(f["h"]).rolling(5).max().shift().to_numpy()),
               "Pullback to 20 EMA": ("20 EMA", f["ema20"])} if strat in RADAR_ALTERNATIVES else {}
-    limit = swing_breadth.SESSIONS if exit_mode == swing_breadth.EXIT else S.EXIT_SESSION_LIMITS[exit_mode]
+    limit = swing_breadth.session_limit(exit_mode) if strat == swing_breadth.NAME else S.EXIT_SESSION_LIMITS[exit_mode]
     for i, stop, e, r, j, px, reason, target in _chart_replay(f, strat, exit_mode, candidate, breadth):
         ie = i + 1
         indicator = {}
@@ -197,10 +203,14 @@ def _stock_replay(sym, d, f, strat, exit_mode, candidate, *, amount=None, year=N
         net_r = _net_r(e, r, px)
         if reason != "open":
             rs.append(net_r)
+            returns.append(float(net))
         out.append({"side": 1, "t_in": int(ts[ie]), "p_in": round(float(e), 2), "stop": round(float(stop), 2),
                     "target": target, "t_out": int(ts[j]), "p_out": round(float(px), 2),
                     "R": round(net_r, 2), "pct": round(float(net * 100), 2), "days": int(j - ie + 1),
                     "status": "OPEN" if reason == "open" else "CLOSED", "reason": reason, "mkt_up": bool(f["mkt_up"][i]), "rs63": rs63, **indicator})
+        if strat == swing_breadth.NAME and reason != "open":
+            out[-1].update(goal_met=_win(strat, net, j - ie + 1), gross_pct=round(float(g * 100), 2),
+                           signal_date=d.index[i].date().isoformat())
         if dates is not None:
             # The exit session ends at the simulated fill, even if its close differs.
             out[-1]["price_path"] = [(dates[k], round(float(f["c"][k]), 2)) for k in range(ie, j)
@@ -226,12 +236,20 @@ def _stock_replay(sym, d, f, strat, exit_mode, candidate, *, amount=None, year=N
     state["market_filter"] = candidate or strat == swing_breadth.NAME
     if state["market_filter"] and "mkt_available" in f:
         state["market_available"] = bool(f["mkt_available"][-1])
-    wins = sum(x > 0 for x in rs)
+    wins = sum(t["goal_met"] for t in closed) if strat == swing_breadth.NAME else sum(x > 0 for x in returns)
     result = {"sym": sym, "tf": "1d", "as_of": as_of, "state": state, "days_held": [x["days"] for x in closed], "strat": strat, "exit": exit_mode, "exit_name": EXIT_NAMES[exit_mode], "swing": True,
             "candidate": candidate and exit_mode == CAND["exit"], "cost_pct": round(S.COST * 100, 3), "trades": out,
             "summary": {"n": len(rs), "wins": wins, "win": round(100 * wins / len(rs), 1) if rs else None,
                         "avgR": round(float(np.mean(rs)), 3) if rs else None, "totR": round(float(np.sum(rs)), 1) if rs else 0,
                         "pct": round(float(np.sum([x["pct"] for x in closed])), 1) if closed else 0}}
+    if strat == swing_breadth.NAME:
+        result["summary"].update(
+            goal_pct=swing_breadth.GOAL_PCT,
+            goal_sessions=swing_breadth.SESSIONS,
+            price_runs=sum(swing_breadth.meets_goal((x + S.COST) * 100) for x in returns),
+            profitable=sum(x > 0 for x in returns),
+            avg_net=round(float(np.mean(returns)) * 100, 2) if returns else None,
+        )
     if include_indicators:
         if breadth is not None:
             f = {**f, "breadth_pct": breadth[0] * 100}
@@ -249,18 +267,20 @@ def _rank(f, *, open_entries=None, breadth=None):
     for name in names:
         exit_mode = swing_breadth.EXIT if name == swing_breadth.NAME else RANK_EXIT
         vals = []
+        wins = 0
         open_trade = False
-        for i, _, entry, risk, _, px, reason, _ in _chart_replay(f, name, exit_mode, name == CAND["strat"], breadth):
+        for i, _, entry, risk, j, px, reason, _ in _chart_replay(f, name, exit_mode, name == CAND["strat"], breadth):
             if reason == "open":
                 open_trade = True
                 if open_entries is not None:
                     open_entries[name] = (i + 1, len(vals), exit_mode)
             elif reason != "signal":
                 vals.append(_net_r(entry, risk, px))
+                wins += _win(name, (px - entry) / entry - S.COST, j - i)
         if len(vals) >= MIN_SCORE_TRADES:
             rows.append({"strategy": name, "exit": EXIT_NAMES[exit_mode], "exit_mode": exit_mode,
                          "trades": len(vals), "open_trade": open_trade, "avgR": float(np.mean(vals)),
-                         "win": round(100 * float(np.mean(np.asarray(vals) > 0)), 1),
+                         "win": round(100 * wins / len(vals), 1),
                          "totalR": round(float(np.sum(vals)), 1)})
     rows.sort(key=lambda row: (-row["avgR"], -row["trades"], row["strategy"]))
     return [{**row, "avgR": round(row["avgR"], 3)} for row in rows]
@@ -383,6 +403,10 @@ def scan(log=print):
         rule = {"sym": symbol, "strategy": strategy, "exit": r["exit"], "trades": stats["n"],
                 "wins": stats["wins"], "win": stats["win"], "as_of": r["as_of"],
                 "avgR": stats["avgR"] if stats["n"] >= MIN_SCORE_TRADES else None}
+        if "goal_pct" in stats:
+            rule["goal_pct"] = stats["goal_pct"]
+        if r["exit"] == swing_breadth.GROWTH_EXIT:
+            rule["experimental"] = True
         for t in r["trades"]:
             if t["status"] == "SIGNAL" and market_open and t["signal_date"] == session:
                 sig.append({**t, **rule})
@@ -415,9 +439,11 @@ def scan(log=print):
             breadth_readings.append(swing_breadth.observe(s, f))
             sector = (classifications.get(s) or {}).get("sector")
             candidates.extend(opportunities.breakout(s, f, sector, latest=True))
-        if len(d) > 260 and swing_breadth.dip(f).any():
+        if len(d) > 260 and (swing_breadth.dip(f).any()
+                            or swing_breadth.leader_pullback(f, swing_breadth.GROWTH_STRENGTH).any()):
             # Keep only the inputs the dip replay needs until all daily bars have been refreshed.
-            fields = ("n", "date", "o", "h", "l", "c", "atr", "chg", "rsi2", "rs63", "mkt_up", "mkt_available")
+            fields = ("n", "date", "o", "h", "l", "c", "atr", "chg", "rsi2", "rs63",
+                      "sma50", "sma200", "mkt_up", "mkt_available")
             breadth_stocks.append((s, d.index, {key: f[key] for key in fields}))
         for strategy in (CAND["strat"], *RADAR_ALTERNATIVES):
             candidate = strategy == CAND["strat"]
@@ -434,6 +460,9 @@ def scan(log=print):
             chart = _stock_replay(symbol, pd.DataFrame(index=dates), features, swing_breadth.NAME,
                                   swing_breadth.EXIT, False, breadth=inputs)
             record(symbol, swing_breadth.NAME, chart)
+            growth = _stock_replay(symbol, pd.DataFrame(index=dates), features, swing_breadth.NAME,
+                                   swing_breadth.GROWTH_EXIT, False, breadth=inputs)
+            record(symbol, swing_breadth.NAME, growth)
     STATE["live"] = {"time": int(time.time()), "session": session, "nifty": round(float(n.c.iloc[-1]), 1), "nifty_200": round(float(n.sma200.iloc[-1]), 1),
                      "opportunities": opportunities.snapshot(session, candidates, scanned),
                      "breadth": swing_breadth.screen(session, breadth_readings, up, full_market=full_market),
@@ -569,12 +598,18 @@ def run(log=print):
             now = M.now_ist()
             key = (now.date(), now.hour >= 16, DC.revision())
             if STATE["live"] is None or (key != last and (now.hour >= 16 or key[-1] != last[-1])):
-                scan(log)
+                live = scan(log)
                 last = key
                 try:
                     momentum.update()
                 except Exception as exc:
                     log(f"Monthly paper simulation paused: {exc}")
+                try:
+                    if live["session"] == DC.market_info()["expected_daily"]:
+                        swing_challenge.refresh_recent(live["breadth"])
+                        swing_growth.refresh(live["breadth"])
+                except Exception as exc:
+                    log(f"Keeping the previous swing comparison: {exc}")
         except Exception as e:
             DC.finish("radar", error=e)
             log(f"swing scan error: {e}")

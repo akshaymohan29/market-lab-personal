@@ -50,6 +50,12 @@ test("win rate threshold is strict, separate from sample size and average net R"
   assert.equal(alerts.score({...stock, wins:0, win:0}), "0/8 won (0%) · +0.3R avg");
 });
 
+test("Radar reports the market-wide dip goal separately from any profit", () => {
+  const dip = {...stock, goal_pct:10, wins:1, win:12.5};
+  assert.equal(alerts.score(dip), "1/8 earned ≥10% net (12.5%) · +0.3R avg");
+  assert.equal(alerts.warnings(dip)[0].label, "Goal hit rate below 25%");
+});
+
 test("first scan is quiet, identical scans, reloading and sorting do not repeat alerts", () => {
   const live = scan(2, {forming:[ready]});
   assert.equal(advance(null, live).changes.length, 0);

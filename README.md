@@ -123,8 +123,8 @@ same panel at any time.
 - **Charts:** 1-minute to daily candles with the smart-money layers. Stock charts open on the daily view and show
   the swing rules' past signals with their stop and target boxes (you can switch this layer off).
   The strategy picker numbers up to five rules for the current stock. It ranks average net R after costs
-  across at least three closed trades, with one position open per rule. All ranks use the same exit
-  (`rr3_40`). A trade closes at the stop, at three times initial risk, or at the close of its 40th trading session.
+  across at least three closed trades, with one position open per rule. The 23 single-stock rules use
+  `rr3_40` for ranking. Market-wide dip uses its 10.5% price target and 30-session limit.
   Selecting a numbered rule applies that exit. The starred VCP row uses its Nifty 200-day market filter.
   Turn on **Trades** in a stock chart to see how many rules qualify or why ranks are unavailable.
   On the daily chart, changing the strategy updates its price lines, readings and simulated trades.
@@ -134,9 +134,15 @@ same panel at any time.
   New to the chart? Follow the [VCP beginner walkthrough](#vcp-beginner-walkthrough).
   From Upstox Live, **Top 5 in chart history** opens daily history for the selected stock.
 
+  **Finances & Valuation** shows the recorded high and low with dates, the NSE listing date and the original first-day NSE opening price. Highs and lows account for splits and bonuses. Full listing history is required for the all-time label; otherwise the available range is labelled recorded. Generated per-stock records stay local and are excluded from Git.
+
 ### Market-wide dip in an uptrend
 
-Open **Swing Lab → Market-wide dip in an uptrend** above Stocks in Radar. This research watchlist uses the full daily scan. Compare all 23 existing rules with the same exits or their standard chart exits. The [historical test and trade logs](docs/swing-breadth.md) explain the ten entry dates, the 2015 loss and why a higher win rate can still earn less.
+Open **Swing Lab → Market-wide dip in an uptrend** above Stocks in Radar. Strategy #24 counts a hit when an individual trade earns **at least 10% after estimated costs within 30 trading sessions**. The table shows each simulated sale, including smaller gains and losses. Filter by closing year or result to inspect individual trades. The default simulates a 10.5% price target, a stop two average true ranges below entry and a maximum hold of 30 sessions. Charts also offer an exact 10% price target and the original one-ATR exit. The [historical test and trade logs](docs/swing-breadth.md) compare the results with the other 23 rules.
+
+The **Revised experiment** adds more frequent relative-strength pullbacks, a 20.5% target and five positions with planned stop risk capped at 2% of equity per entry. Its best training six months gained 116.74%. Its later 2025–26 account test lost 5.75% and did not double in six months. Both versions remain selectable. Read the [growth experiment results and limitations](docs/swing-growth.md).
+
+Charts remember the chosen version when switching to another strategy and back. **Experimental revision** and **Earlier version** are labelled separately in the selector and trade details because their entry rules and targets differ.
 
 ### Swing opportunities
 
@@ -252,6 +258,8 @@ bash run.sh --upstox
 
 Paste the token at the hidden Terminal prompt. If the launching shell already has `UPSTOX_ACCESS_TOKEN`, the app uses that variable. The token stays on the Python server for the session.
 
+The spelling `--upstock` also works. Unsupported options show usage instead of silently starting without a token. If Market Lab is already running, press **Ctrl+C** in its server Terminal, then run the command again to load the token.
+
 1. Choose **Upstox** in the **Live prices** bar for dashboard prices. For dedicated charts and pinned stocks, open **Data & Downloads → Upstox live data**, enable live stock charts and save. Both use the same automatically configured daily limit.
 2. Open an NSE stock and select **Upstox live · 1m**. It shows Upstox one-minute candles for the current session and the latest timestamped trade. Use **Top 5 in chart history** to open the historical chart with its swing trades and rankings.
 3. Click **Monitor Live in background** to keep a stock subscribed after closing the chart. You can also edit monitored symbols in Data & Downloads, which shows their last reported prices. Up to 12 stocks have dedicated chart or pinned slots on the dashboard connection. Open live charts get priority when these slots are full. Temporary chart subscriptions expire within 40 seconds if the browser disappears without closing them.
@@ -276,6 +284,8 @@ cd market-lab
 ```
 
 Then double-click **`MarketLab.app`**. It starts the local Python service automatically and shows the dashboard in its own Mac window; Terminal is not needed. The app still uses a private local connection internally, but you do not need to open or type the localhost URL yourself.
+
+The generated app bundle stays local and is excluded from Git. Its source and build script are in `macos/`.
 
 ## Data sources
 

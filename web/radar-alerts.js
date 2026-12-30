@@ -9,7 +9,7 @@ const RadarAlerts = (() => {
     if (n === 0) result.push({type: "history", label: "No history"});
     else if (n < 5) result.push({type: "history", label: "Limited history"});
     if (n > 0 && Number.isInteger(row.wins) && 4 * row.wins < n)
-      result.push({type: "history", label: "Win rate below 25%"});
+      result.push({type: "history", label: row.goal_pct ? "Goal hit rate below 25%" : "Win rate below 25%"});
     if (Number.isFinite(row.avgR) && row.avgR < 0)
       result.push({type: "risk", label: "Negative average"});
     return result;
@@ -17,8 +17,10 @@ const RadarAlerts = (() => {
 
   function score(row) {
     if (!row.trades) return "No closed trades";
+    if (row.exit === "breadth_atr" && !row.goal_pct) return "Original ATR simulation · Restart Market Lab for the 10% net goal";
+    const outcome = row.goal_pct ? `earned ≥${row.goal_pct}% net` : "won";
     const count = Number.isInteger(row.wins)
-      ? `${row.wins}/${row.trades} won (${row.win}%)` : `${row.trades} closed trades`;
+      ? `${row.wins}/${row.trades} ${outcome} (${row.win}%)` : `${row.trades} closed trades`;
     const avg = row.avgR == null ? "score pending" : `${row.avgR > 0 ? "+" : ""}${row.avgR}R avg`;
     return count + " · " + avg;
   }
@@ -63,7 +65,7 @@ const RadarAlerts = (() => {
         : row.state === "FORMING" ? `Watching ₹${row.trigger}${live.mkt_up ? "" : " · Market filter off"}`
         : row.status === "OPEN" ? "Open simulation" : "Awaiting next open";
       rows.push({sym: row.sym, strategy: row.strategy, exit: row.exit, session: live.session,
-        time: live.time, detail, score: score(row), flags});
+        time: live.time, detail: row.experimental ? "Experimental · " + detail : detail, score: score(row), flags});
     }
     return rows;
   }

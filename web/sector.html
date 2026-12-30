@@ -1,14 +1,13 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-page="sector">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Sector Map</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<script src="/theme.js?v=shared"></script><title>Sector Map</title>
 <link rel="stylesheet" href="/trade-details.css?v=20261221-price-history">
-<script src="/strategy-picker.js?v=breadth-picker"></script>
-<script src="/swing-chart.js?v=breadth"></script>
+<script src="/strategy-picker.js?v=remember-versions"></script>
+<script src="/swing-chart.js?v=growth-revision"></script>
+<script src="/price-extremes.js?v=listing-price"></script>
 <script src="/capital.js"></script>
 <script src="/data-updates.js"></script>
 <script src="/stock-bookmarks.js?v=20261223-retry-save"></script>
@@ -28,8 +27,7 @@ header h1{margin:0;font-size:21px;font-weight:700;letter-spacing:-.2px}
 header .sub{color:var(--muted);font-size:12.5px;margin-top:2px}
 .sp{flex:1}
 .pill{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:#fff;border-radius:999px;padding:4px 11px;font-size:11.5px;font-weight:600}
-.dot{width:7px;height:7px;border-radius:50%;background:var(--up);box-shadow:0 0 0 0 rgba(34,160,90,.5);animation:pulse 1.6s infinite}
-@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(34,160,90,.55)}70%{box-shadow:0 0 0 7px rgba(34,160,90,0)}100%{box-shadow:0 0 0 0 rgba(34,160,90,0)}}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--up)}
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:#fff}
 .seg button{border:0;background:none;padding:6px 12px;font:600 12px Inter,system-ui,sans-serif;color:var(--ink2);cursor:pointer;transition:background .15s}
 .seg button.on{background:#e6edf8;color:var(--blue)}.seg button:hover{background:#f3f6fa}
@@ -52,11 +50,8 @@ header .sub{color:var(--muted);font-size:12.5px;margin-top:2px}
 .fade-in{animation:fin .45s ease}@keyframes fin{from{opacity:0;transform:scale(.985)}to{opacity:1;transform:none}}
 /* horizon */
 svg text{font-family:Inter,system-ui,sans-serif}
-.bub{cursor:pointer;transition:transform .9s cubic-bezier(.22,.9,.24,1)}
-.bub circle.b{transition:r .9s cubic-bezier(.22,.9,.24,1),fill .6s,stroke-width .15s}
+.bub{cursor:pointer}
 .bub:hover circle.b{stroke-width:3}
-.bub .run{animation:runring 2.2s ease-out infinite;transform-box:fill-box;transform-origin:center}
-@keyframes runring{0%{opacity:.7;transform:scale(1)}100%{opacity:0;transform:scale(1.35)}}
 .replay{position:absolute;right:14px;top:10px;z-index:6;display:flex;align-items:center;gap:10px;background:#fff;border:1px solid var(--line);border-radius:10px;padding:6px 10px}
 .replay button{background:var(--blue);color:#fff;border:0;border-radius:7px;padding:5px 11px;font:600 12px Inter;cursor:pointer}
 .replay input{width:180px;accent-color:var(--blue)}
@@ -86,7 +81,6 @@ svg text{font-family:Inter,system-ui,sans-serif}
 @keyframes flow{to{stroke-dashoffset:-26}}
 .node{cursor:pointer}.node circle{transition:r .5s cubic-bezier(.22,.9,.24,1),fill .5s}
 .node:hover circle.b{stroke:#121826;stroke-width:2}
-.hub{animation:breath 4s ease-in-out infinite;transform-box:fill-box;transform-origin:center}@keyframes breath{50%{transform:scale(1.03)}}
 .fcard{position:absolute;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 6px 18px rgba(18,24,38,.06);padding:10px 12px;font-size:12px;z-index:4}
 .fcard h4{margin:0 0 6px;font-size:12.5px;display:flex;justify-content:space-between}.fcard h4 small{font-weight:500;color:var(--muted)}
 .fn{padding:5px 0;border-top:1px solid var(--line)}.fn:first-of-type{border-top:0}
@@ -227,6 +221,7 @@ header .seg button{white-space:nowrap;min-height:var(--ml-control)}
 </style>
 <link rel="stylesheet" href="/layout.css">
 <script src="/layout.js"></script>
+<link rel="stylesheet" href="/theme.css?v=shared">
 </head>
 <body>
 <header data-layout-controls>
@@ -269,7 +264,7 @@ header .seg button{white-space:nowrap;min-height:var(--ml-control)}
     </div>
   </div>
   <div id="chart-history">
-  <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px"><span id="mtfs"></span><span style="width:10px"></span><span id="mlay"></span><span class="tctl"><select id="tstrat" hidden aria-label="Strategy"></select><span class="strategy-picker"><button type="button" id="strategy-button" aria-haspopup="menu" aria-controls="strategy-menu" aria-expanded="false" disabled>Choose strategy ▾</button><span id="strategy-menu" class="strategy-menu" role="menu" aria-label="Strategy" hidden></span></span><select id="texit" title="Exit rule"><option value="">Default exit</option><option value="rr15">Target 1.5R</option><option value="rr2">Target 2R</option><option value="rr3">Target 3R</option><option value="trail">Trailing stop</option><option value="eod">Hold to 15:15</option></select></span></div>
+  <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px"><span id="mtfs"></span><span style="width:10px"></span><span id="mlay"></span><span class="tctl"><select id="tstrat" hidden aria-label="Strategy"></select><span class="strategy-picker"><button type="button" id="strategy-button" aria-haspopup="menu" aria-controls="strategy-menu" aria-expanded="false" disabled>Choose strategy ▾</button><span id="strategy-menu" class="strategy-menu" role="menu" aria-label="Strategy" hidden></span></span><select id="texit" title="Exit rule"><option value="">Default exit</option><option value="rr15">Target 1.5R</option><option value="rr2">Target 2R</option><option value="rr3">Target 3R</option><option value="trail">Trailing stop</option><option value="eod">Hold to 15:15</option></select><button type="button" id="trade-history-jump" class="trade-history-jump" disabled>Trade history</button></span></div>
   <div id="open-ranked" class="open-ranked" hidden></div>
   <div id="strategy-ranking" class="strategy-ranking" role="status" hidden></div>
   <div id="swing-study" aria-label="Selected swing strategy indicators" hidden></div>
@@ -376,7 +371,7 @@ function hValues() {
 function horizon(fresh) {
   const v = $("view");
   if (fresh || !$("hsvg")) {
-    v.innerHTML = `<div class="vt"><b>Sector horizon · ${RL[ST.range]}</b><div>Higher = stronger · above the glowing NIFTY line = beating the market · click a sector to open it</div></div>
+    v.innerHTML = `<div class="vt"><b>Sector horizon · ${RL[ST.range]}</b><div>Higher = stronger · above the blue NIFTY line = beating the market · click a sector to open it</div></div>
       ${ST.range === "today" ? `<div class="replay"><button id="play">▶ Replay today</button><span class="muted" id="at">Now · live</span><input type="range" id="slider" min="0" max="375" value="375"></div>` : ""}
       <svg id="hsvg" class="fade-in" width="100%" height="100%"></svg>
       <div class="legend"><i style="background:var(--up)"></i>Up <i style="background:var(--down)"></i>Down &nbsp; Bigger bubble = bigger sector &nbsp; Light trail = where it was 30 minutes ago &nbsp; <span class="badge">RUNNING</span> = 1%+ ahead of NIFTY ${ST.range === "today" ? "today" : RL[ST.range]}</div>`;
@@ -417,14 +412,13 @@ function drawHorizon() {
   const required = groups.reduce((sum, group) => sum + group.width, 0);
   $("view").style.setProperty("--map-width", Math.ceil(L + required + 24) + "px");
   const W = svg.clientWidth, R = W - 24;
-  let g = `<defs><linearGradient id="bgud" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#dff3e7"/><stop offset="${Math.max(0, Math.min(1, (Y(nv || 0)) / H))}" stop-color="#f4fbf6"/><stop offset="${Math.max(0, Math.min(1, (Y(nv || 0)) / H))}" stop-color="#fdf3f4"/><stop offset="1" stop-color="#fbe2e6"/></linearGradient>
-    <filter id="glow"><feGaussianBlur stdDeviation="3" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>
+  let g = `<defs><linearGradient id="bgud" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#dff3e7"/><stop offset="${Math.max(0, Math.min(1, (Y(nv || 0)) / H))}" stop-color="#f4fbf6"/><stop offset="${Math.max(0, Math.min(1, (Y(nv || 0)) / H))}" stop-color="#fdf3f4"/><stop offset="1" stop-color="#fbe2e6"/></linearGradient></defs>
     <rect x="0" y="0" width="${W}" height="${H}" fill="url(#bgud)"/>`;
   const step = hi - lo > 8 ? 2 : hi - lo > 4 ? 1 : .5;
   for (let x = Math.ceil(lo / step) * step; x <= hi; x += step) g += `<line x1="${L}" x2="${R}" y1="${Y(x)}" y2="${Y(x)}" stroke="#00000010"/><text x="${L - 8}" y="${Y(x) + 4}" font-size="10.5" fill="#6b7487" text-anchor="end">${x > 0 ? "+" : ""}${+x.toFixed(1)}%</text>`;
   if (nv != null) {
     g += `<line x1="${L}" x2="${R}" y1="${Y(nv + 1)}" y2="${Y(nv + 1)}" stroke="#22a05a" stroke-dasharray="5 5" opacity=".55"/><text x="${L + 6}" y="${Y(nv + 1) - 5}" font-size="10" font-weight="700" fill="#22a05a" letter-spacing=".8">RUNNING ZONE · 1%+ AHEAD OF NIFTY</text>`;
-    g += `<line x1="${L - 40}" x2="${R}" y1="${Y(nv)}" y2="${Y(nv)}" stroke="#2563eb" stroke-width="2.2" filter="url(#glow)"/>
+    g += `<line x1="${L - 40}" x2="${R}" y1="${Y(nv)}" y2="${Y(nv)}" stroke="#2563eb" stroke-width="2.2"/>
       <g><rect x="6" y="${Y(nv) - 14}" width="92" height="28" rx="7" fill="#2563eb"/><text x="52" y="${Y(nv) - 2}" fill="#fff" font-size="10" font-weight="800" text-anchor="middle" letter-spacing=".5">NIFTY 50</text><text x="52" y="${Y(nv) + 10}" fill="#fff" font-size="11" font-weight="700" text-anchor="middle">${pc(nv)}</text></g>
       <text x="8" y="${Y(nv) - 20}" font-size="9.5" font-weight="700" fill="#22a05a">▲ BEATING</text><text x="8" y="${Y(nv) + 26}" font-size="9.5" font-weight="700" fill="#dc3f54">▼ TRAILING</text>`;
   }
@@ -443,7 +437,7 @@ function drawHorizon() {
     }
     left += width;
   }
-  // tails and bubbles: kept as persistent nodes so they glide to new positions
+  // Reuse bubbles between market updates.
   let tails = "", bubs = "";
   secs.forEach(s => {
     const run = nv != null && s.v - nv >= 1;
@@ -458,7 +452,7 @@ function drawHorizon() {
   const keep = svg.querySelector("#bubs");
   if (keep && svg.dataset.range === ST.range) {
     svg.querySelector("#static").innerHTML = g; svg.querySelector("#tails").innerHTML = tails;
-    // move existing bubbles (CSS transitions glide them), add new ones
+    // Update existing bubbles and add new ones.
     const tmp = document.createElementNS("http://www.w3.org/2000/svg", "g"); tmp.innerHTML = bubs;
     [...tmp.children].forEach(n => { const old = keep.querySelector(`[data-s="${CSS.escape(n.dataset.s)}"]`); if (old) { old.style.transform = n.style.transform; old.innerHTML = n.innerHTML; } else keep.appendChild(n); });
   } else { svg.dataset.range = ST.range; svg.innerHTML = `<g id="static">${g}</g><g id="tails">${tails}</g><g id="bubs">${bubs}</g>`; }
@@ -491,7 +485,7 @@ function hSide() {
     + `<h3>Slipping</h3>` + (cl.filter(c => c.d < 0).sort((a, b) => a.d - b.d).slice(0, 4).map(c => `<div class="kv"><span>${esc(c.name)}</span><span class="mono">#${c.from} → #${c.to} <b class="down">▼${-c.d}</b></span></div>`).join("") || '<div class="muted">–</div>')
     + `<h3>All 20 sectors · ${RL[ST.range]} <small>above the line = beating NIFTY</small></h3>${list}`
     + `<h3>News &amp; policy radar <small>last 30 days · headlines as published</small></h3>` + d.news.map(h => newsItem(h, h.sector)).join("")
-    + `<h3>How to read the map</h3><div class="muted" style="font-size:12px">Every sector is a bubble. Its height is its move ${RL[ST.range].toLowerCase()}, and the glowing line is NIFTY 50: above it = beating the market. <span class="up">Green</span> / <span class="down">red</span> = up / down. A bigger bubble = a bigger sector (the market value of its stocks). The light trail shows where it was 30 minutes ago.</div>
+    + `<h3>How to read the map</h3><div class="muted" style="font-size:12px">Every sector is a bubble. Its height is its move ${RL[ST.range].toLowerCase()}, and the blue line is NIFTY 50: above it = beating the market. <span class="up">Green</span> / <span class="down">red</span> = up / down. A bigger bubble = a bigger sector (the market value of its stocks). The light trail shows where it was 30 minutes ago.</div>
       <div class="muted" style="font-size:11px;margin-top:10px">Screener output · not investment advice</div>`;
 }
 function newsItem(h, sec) {
@@ -538,8 +532,7 @@ function sector(fresh) {
   const angles = n === 1 ? [-90] : groups.map((_, i) => -125 + i * (360 / n));
   const RG = Math.min(W * .21, H * .25);
   const hasCards = d.news.length > 0, minX = hasCards ? 285 : 30;
-  let svg = `<defs><radialGradient id="halo"><stop offset="0" stop-color="${d.ix.pct >= 0 ? "#22a05a" : "#dc3f54"}" stop-opacity=".16"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient></defs>
-    <circle cx="${cx}" cy="${cy}" r="${RG * 1.5}" fill="url(#halo)"/>`;
+  let svg = "";
   [.55, .9, 1.25].forEach(k => svg += `<circle cx="${cx}" cy="${cy}" r="${RG * k}" fill="none" stroke="#00000009"/>`);
   let nodes = "";
   const up = d.ix.pct >= 0, hubC = up ? "#22a05a" : "#dc3f54";
@@ -768,6 +761,7 @@ async function mload(options = {}) {
     if (seq !== mload.sequence) return;
     chartUpdates.failed(e.message);
     $("mlv").textContent = "Check Data & Downloads. Previous chart data may still be visible.";
+    if (LAY.trades) await tload();
   }
 }
 async function mloadData(seq, view) {
@@ -844,6 +838,7 @@ function mlevels() {
 const IDX = new Set(["NIFTY", "BANKNIFTY", "SENSEX", "FINNIFTY", "MIDCPNIFTY"]);
 const isIdx = s => IDX.has(s) || String(s || "").startsWith("^");
 let SLIST = null, SEXITS = {}, SDEFAULTS = {}, TLIST = null, TR = null, RANKING = null, TSTRAT = "candidate", TEXIT = "", TH = null, TT0 = 0, SMK = [], TSEQ = 0;
+const strategyExitMemory = createStrategyExitMemory();
 const picker = createStrategyPicker($("tstrat"), $("strategy-button"), $("strategy-menu"));
 const calculator = createCapitalCalculator($("tpanel"), tload);
 const swingStudy = createSwingChartStudy($("swing-study"), () => MC);
@@ -889,9 +884,10 @@ async function tload() {
   const seq = ++TSEQ, sym = MSYM, tf = MTF, idx = isIdx(sym);
   try {
     if (idx && !TLIST) TLIST = (await fetchTradeData("/api/lab/summary?catalog=1")).list || [];
-    if (!idx && !SLIST) { const s = await fetchTradeData("/api/lab/swing?catalog=1"); SLIST = s.list || []; SEXITS = s.exits || {}; SDEFAULTS = s.default_exits || {}; }
+    if (!idx && !SEXITS?.breadth_run30) { const s = await fetchTradeData("/api/lab/swing?catalog=1"); SLIST = s.list || []; SEXITS = s.exits || {}; SDEFAULTS = s.default_exits || {}; }
     if (seq !== TSEQ || sym !== MSYM) return;
     const list = (idx ? TLIST : SLIST) || [];
+    if (!idx && TSTRAT === BREADTH_STRATEGY && !TEXIT) TEXIT = strategyExitMemory.choose(TSTRAT, {defaults:SDEFAULTS});
     if (idx && TSTRAT === candidateName(true)) TSTRAT = "candidate";
     if (TSTRAT !== "candidate" && !list.includes(TSTRAT)) TSTRAT = "candidate";
     if (TEXIT && !(idx ? ["rr15", "rr2", "rr3", "trail", "eod"].includes(TEXIT) : swingExitOptions().some(([key]) => key === TEXIT))) TEXIT = "";
@@ -902,6 +898,9 @@ async function tload() {
     if (!idx) calculator.addTo(q);
     const r = await fetchTradeData("/api/lab/trades?" + q);
     if (seq !== TSEQ || sym !== MSYM) return;            // a newer chart was opened meanwhile
+    if (TSTRAT === BREADTH_STRATEGY && TEXIT && !r.note && (r.strat !== TSTRAT || r.exit !== TEXIT)) {
+      throw Error("The server returned a different exit. Restart Market Lab and refresh.");
+    }
     if (!TR || TR.sym !== r.sym || TR.strat !== r.strat || TR.exit !== r.exit) TT0 = performance.now();
     TR = r;
     if (!idx) {
@@ -919,18 +918,41 @@ async function tload() {
 }
 function candidateName(idx) { return idx ? "ORB 15m" : "VCP tightening break"; }
 function swingExitOptions() {
-  return Object.entries(SEXITS).filter(([key]) => !Object.values(SDEFAULTS).includes(key) || key === SDEFAULTS[TSTRAT]);
+  return swingExitChoices(SEXITS, TSTRAT);
 }
 function tsel(idx, top) {
   picker.render((idx ? TLIST : SLIST) || [], candidateName(idx), TSTRAT, top, {stock: !idx});
-  $("texit").innerHTML = '<option value="">Default exit</option>' + (idx ? [["rr15", "Target 1.5R"], ["rr2", "Target 2R"], ["rr3", "Target 3R"], ["trail", "Trailing stop"], ["eod", "Hold to 15:15"]] : swingExitOptions())
+  const breadth = !idx && TSTRAT === BREADTH_STRATEGY;
+  $("texit").title = breadth ? "Strategy version and exit rule" : "Exit rule";
+  $("texit").setAttribute("aria-label", $("texit").title);
+  $("texit").innerHTML = (breadth ? "" : '<option value="">Default exit</option>') + (idx ? [["rr15", "Target 1.5R"], ["rr2", "Target 2R"], ["rr3", "Target 3R"], ["trail", "Trailing stop"], ["eod", "Hold to 15:15"]] : swingExitOptions())
     .map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join("");
-  $("tstrat").value = TSTRAT; $("texit").value = TEXIT;
+  $("tstrat").value = TSTRAT; $("texit").value = TEXIT || (!idx && SDEFAULTS[TSTRAT]) || "";
 }
-$("tstrat").onchange = e => { const prev = TSTRAT; TSTRAT = e.target.value;
-  TEXIT = e.target.selectedOptions[0]?.dataset.exit || SDEFAULTS[TSTRAT] ||
-    (SDEFAULTS[prev] ? "" : TEXIT); TR = null; TH = null; tload(); };
-$("texit").onchange = e => { TEXIT = e.target.value; TR = null; TH = null; tload(); };
+function selectChartStrategy(strategy, exit) {
+  strategyExitMemory.remember(TSTRAT, TEXIT || SDEFAULTS[TSTRAT] || "");
+  TSTRAT = strategy;
+  TEXIT = strategyExitMemory.choose(strategy, {explicit:exit, defaults:SDEFAULTS});
+  strategyExitMemory.remember(TSTRAT, TEXIT);
+  LAY.trades = true;
+  TR = null;
+  TH = null;
+  if (strategy === BREADTH_STRATEGY && MTF !== "1d") {
+    MTF = "1d";
+    mload();
+  } else tload();
+}
+$("tstrat").onchange = e => {
+  const strategy = e.target.value;
+  const exit = strategyExitMemory.choose(strategy, {ranked:e.target.selectedOptions[0]?.dataset.exit, defaults:SDEFAULTS});
+  selectChartStrategy(strategy, exit);
+};
+$("trade-history-jump").onclick = () => {
+  const history = $("chart-trade-history");
+  history?.scrollIntoView({block:"nearest"});
+  history?.focus({preventScroll:true});
+};
+$("texit").onchange = e => selectChartStrategy(TSTRAT, e.target.value);
 setInterval(() => { if ($("modal").style.display === "flex" && !upstoxChart.active()) tload(); }, 60000);
 function tradesMatchChart() {
   return TR?.sym === MSYM && MD?.sym === MSYM && MD.tf === MTF && (!TR.swing || MTF === "1d");
@@ -1009,13 +1031,9 @@ function tpanel() {
   const el = $("trade-content"); if (!el) return;
   const stock = Boolean(MSYM) && !isIdx(MSYM);
   const current = TR?.sym && TR.sym !== MSYM ? null : TR;
+  $("trade-history-jump").disabled = !LAY.trades || !current || Boolean(current.note || current.error);
   renderOpenRanked($("open-ranked"), stock, RANKING?.sym === MSYM ? RANKING : current, choice => {
-    LAY.trades = true;
-    TSTRAT = choice.strategy === candidateName(false) ? "candidate" : choice.strategy;
-    TEXIT = choice.exit_mode;
-    TR = null;
-    TH = null;
-    tload();
+    selectChartStrategy(choice.strategy === candidateName(false) ? "candidate" : choice.strategy, choice.exit_mode);
   });
   renderStockRanking($("strategy-ranking"), LAY.trades && stock, RANKING?.sym === MSYM ? RANKING : current);
   const sessions = MD?.sym === MSYM && MD?.tf === "1d" && MTF === "1d" ? MSESSIONS : null;
@@ -1033,11 +1051,12 @@ function tpanel() {
   const s = TR.summary || {}, list = TR.trades.map((t, i) => [t, i]).reverse();
   const tm = t => new Date(t * 1000).toLocaleString("en-IN", TR.swing ? {timeZone: "Asia/Kolkata", day: "2-digit", month: "short", year: "2-digit"} : {timeZone: "Asia/Kolkata", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit"});
   const hold = TR.days_held && TR.days_held.length ? Math.round(TR.days_held.reduce((a, b) => a + b, 0) / TR.days_held.length) : null;
-  el.innerHTML = head + `<div class="tn${TR.strat === BREADTH_STRATEGY ? " breadth-strategy" : ""}">${TR.candidate ? "★ " : ""}${esc(TR.strat)} <span class="muted">· ${TR.swing ? "exit " + esc(TR.exit_name) : ({rr15: "target 1.5R", rr2: "target 2R", rr3: "target 3R", trail: "trailing stop", eod: "hold to 15:15"})[TR.exit]}</span></div>
+  el.innerHTML = head + `<div class="tn${TR.strat === BREADTH_STRATEGY ? " breadth-strategy" : ""}">${TR.candidate ? "★ " : ""}${esc(TR.strat)} <span class="muted">· ${TR.swing ? "exit " + esc(swingExitLabel(TR.exit, TR.exit_name)) : ({rr15: "target 1.5R", rr2: "target 2R", rr3: "target 3R", trail: "trailing stop", eod: "hold to 15:15"})[TR.exit]}</span></div>
     ${TR.swing ? renderSwingState(TR) : ""}
-    <div class="ts"><div>Trades<b>${s.n || 0}</b></div><div>Win rate<b>${s.win != null ? s.win + "%" : "–"}</b></div><div>Net<b class="${(s.totR || 0) >= 0 ? "up" : "down"}">${(s.totR || 0) > 0 ? "+" : ""}${s.totR || 0}R</b></div>
-      ${TR.swing ? `<div>Sum of trades<b class="${(s.pct || 0) >= 0 ? "up" : "down"}">${(s.pct || 0) > 0 ? "+" : ""}${s.pct || 0}%</b></div><div>Avg / trade<b class="${(s.avgR || 0) >= 0 ? "up" : "down"}">${s.avgR != null ? (s.avgR > 0 ? "+" : "") + s.avgR + "R" : "–"}</b></div><div>Avg hold<b>${hold != null ? hold + "d" : "–"}</b></div>` : ""}</div>
-    <div class="tl">${list.map(([t, i]) => `<div class="tr ${t.status !== "CLOSED" ? "live" : ""}" data-i="${i}"><span>${tm(t.t_in)} <b class="${t.side > 0 ? "up" : "down"}">${t.side > 0 ? "LONG" : "SHORT"}</b></span><span>${t.status === "CLOSED" ? `${t.p_in} → ${t.p_out} <b class="${t.R > 0 ? "up" : "down"}">${t.R > 0 ? "+" : ""}${t.R}R${t.pct != null ? ` ${t.pct > 0 ? "+" : ""}${t.pct}%` : ""}</b>${TR.swing ? ' <button type="button" class="open-trade-action historical-trade-action" aria-haspopup="dialog">View details</button>' : ""}` : `<b style="color:#2563eb">${t.status}</b> ${t.p_in} · SL ${t.stop}${t.status === "OPEN" && TR.swing ? ' <button type="button" class="open-trade-action" aria-haspopup="dialog">View details</button>' : ""}`}</span></div>`).join("") || '<div class="muted" style="font-size:11px;margin:4px 0">No trades for this strategy in the history.</div>'}</div>
+    ${TR.strat === BREADTH_STRATEGY ? breadthScore(s) : `<div class="ts"><div>Trades<b>${s.n || 0}</b></div><div>Win rate<b>${s.win != null ? s.win + "%" : "–"}</b></div><div>Net<b class="${(s.totR || 0) >= 0 ? "up" : "down"}">${(s.totR || 0) > 0 ? "+" : ""}${s.totR || 0}R</b></div></div>`}
+    ${TR.swing ? `<div class="ts"><div>Sum of trades<b class="${(s.pct || 0) >= 0 ? "up" : "down"}">${(s.pct || 0) > 0 ? "+" : ""}${s.pct || 0}%</b></div><div>Avg / trade<b class="${(s.avgR || 0) >= 0 ? "up" : "down"}">${s.avgR != null ? (s.avgR > 0 ? "+" : "") + s.avgR + "R" : "–"}</b></div><div>Avg hold<b>${hold != null ? hold + "d" : "–"}</b></div></div>` : ""}
+    <div class="tt trade-history-heading"><span>Trade history</span><span>${s.n || 0} closed</span></div>
+    <div class="tl" id="chart-trade-history" role="region" aria-label="Trade history" tabindex="0">${list.map(([t, i]) => `<div class="tr ${t.status !== "CLOSED" ? "live" : ""}" data-i="${i}"><span>${tm(t.t_in)} <b class="${t.side > 0 ? "up" : "down"}">${t.side > 0 ? "LONG" : "SHORT"}</b></span><span>${t.status === "CLOSED" ? `${t.p_in} → ${t.p_out} <b class="${t.R > 0 ? "up" : "down"}">${t.R > 0 ? "+" : ""}${t.R}R${t.pct != null ? ` ${t.pct > 0 ? "+" : ""}${t.pct}%` : ""}</b>${tradeGoalLabel(t)}${TR.swing ? ' <button type="button" class="open-trade-action historical-trade-action" aria-haspopup="dialog">View details</button>' : ""}` : `<b style="color:#2563eb">${t.status}</b> ${t.p_in} · SL ${t.stop}${t.status === "OPEN" && TR.swing ? ' <button type="button" class="open-trade-action" aria-haspopup="dialog">View details</button>' : ""}`}</span></div>`).join("") || `<div class="muted" style="font-size:11px;margin:4px 0">No simulated trades for ${esc(MSYM)} with this strategy and exit.</div>`}</div>
     ${TR.swing ? "" : `<div class="warn">Nifty intraday: paper trading only. It was about break-even over 3 years after costs.</div>`}`;
   el.querySelectorAll(".tr").forEach(r => {
     const t = TR.trades[+r.dataset.i];
@@ -1077,6 +1096,11 @@ async function rload() {
     if (seq !== RSEQ || sym !== MSYM) return;
     if (r.error) { el.innerHTML = ""; return; }
     RPT = r; rdraw();
+    const records = await PriceExtremes.load(sym);
+    if (seq !== RSEQ || sym !== MSYM || RPT !== r) return;
+    r.price_extremes = records;
+    const holder = el.querySelector("[data-price-extremes]");
+    if (holder) holder.innerHTML = PriceExtremes.render(records);
   } catch (e) { if (seq === RSEQ) el.innerHTML = '<div class="rp"><div class="muted">Research note unavailable right now.</div></div>'; }
 }
 function ring(score, grade) {
@@ -1130,6 +1154,7 @@ function rdraw() {
         <div class="rp-kv"><div>Market value<b>₹${rf(r.mcap_cr)} cr</b></div><div>Price ÷ yearly profit (P/E)<b>${rf(r.pe, 1)}×</b><span>sector ~${rf(r.sector_pe, 1)}×</span></div>
           ${r.financial ? `<div>Debt check<b>n/a</b><span>banks & lenders borrow by design</span></div>` : `<div>Debt ÷ own capital<b class="${(r.balance.de ?? 0) < 1 ? "up" : "down"}">${rf(r.balance.de, 2)}×</b><span>last detailed filing ${esc(r.balance.as_of || "–")} · own business</span></div>`}
           <div>Delivery today<b>${rf(r.delivery, 1)}%</b><span>shares actually taken home</span></div></div>
+        <div data-price-extremes>${PriceExtremes.render(r.price_extremes)}</div>
         ${peVs ? `<div class="rp-gl"><span>Cheaper than sector</span><span>Same</span><span>Costlier</span></div><div class="rp-g"><i style="left:${Math.max(2, Math.min(98, (peVs - .4) / 1.6 * 100))}%"></i></div>` : ""}
         ${pos != null ? `<div class="h" style="margin-top:10px">52-WEEK RANGE</div><div class="rp-rg"><span>₹${rf(lo, 1)}</span><div><i style="left:${pos}%"></i></div><span>₹${rf(hi, 1)}</span></div>` : ""}
         <div class="rp-kv" style="margin-top:6px"><div>1-year return<b class="${(tech.ret1y || 0) >= 0 ? "up" : "down"}">${rsg(tech.ret1y, 1)}%</b></div><div>vs Nifty (3 months)<b class="${(tech.rs63 || 0) >= 0 ? "up" : "down"}">${rsg(tech.rs63, 1)}</b></div></div></div>

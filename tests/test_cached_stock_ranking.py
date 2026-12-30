@@ -10,14 +10,14 @@ from unittest.mock import patch
 import numpy as np
 
 from app import Handler, U
-from lab import bars, swing, swing_live
+from lab import bars, swing, swing_breadth, swing_challenge, swing_live
 
 
 VCP = "VCP tightening break"
 EXIT = "rr3_40"
 
 
-def expected_top_five(features):
+def expected_top_five(features, breadth, calendar):
     """Score historical setups independently of the chart's replay and ranking."""
     scores, active = [], {}
     for strategy in swing.STRATS:
@@ -43,6 +43,21 @@ def expected_top_five(features):
         if len(closed_r) >= 3:
             scores.append((strategy, float(np.mean(closed_r)), len(closed_r),
                            sum(r > 0 for r in closed_r), float(np.sum(closed_r))))
+    # Cross-check the market-wide chart against the offline replay before allocation.
+    dates = features["date"]
+    consecutive = np.array([calendar.get(a) == b for a, b in zip(dates, dates[1:])] + [False])
+    mask = (breadth.reindex(dates).to_numpy() < 0.10) & swing_breadth.dip(features) & consecutive
+    closed_r, hits = [], 0
+    for _, ie, _, entry, stop, _, price, reason in swing_challenge.replay(features, mask):
+        if reason == "open":
+            active[swing_breadth.NAME] = (dates[ie].isoformat(), len(closed_r))
+            break
+        net_return = (price - entry) / entry - swing.COST
+        hits += int(net_return >= .10)
+        closed_r.append(float(net_return * entry / (entry - stop)))
+    if len(closed_r) >= 3:
+        scores.append((swing_breadth.NAME, float(np.mean(closed_r)), len(closed_r),
+                       hits, float(np.sum(closed_r))))
     ordered = sorted(scores, key=lambda row: (-row[1], -row[2], row[0]))
     return ordered[:5], active, [row[0] for row in ordered if row[0] in active][:2]
 
@@ -65,6 +80,8 @@ class CachedStockRankingTest(unittest.TestCase):
         self.assertTrue(cached, "The stock ranking audit requires cached daily stock candles")
         self.assertIsNotNone(bars.load("NIFTY", "1d"), "The audit requires cached Nifty daily candles")
         nifty = swing.nifty_table()
+        breadth = swing_live._breadth_history(swing_live._breadth_stamp())
+        calendar = dict(zip(nifty.index, nifty.index[1:]))
         self.assertTrue(nifty["sma200"].notna().any(), "The audit requires Nifty's 200-day average")
         catalogue = set(json.loads(U.CLS.read_text())) if U.CLS.exists() else set()
         symbols = sorted((cached | catalogue) - bars.INDICES.keys())
@@ -87,7 +104,7 @@ class CachedStockRankingTest(unittest.TestCase):
                         counts["short history"] += 1
                         continue
 
-                    scores, active, picks = expected_top_five(swing.features(daily, nifty))
+                    scores, active, picks = expected_top_five(swing.features(daily, nifty), breadth, calendar)
                     opened_rows = result["open_strategies"]
                     self.assertEqual(len(opened_rows), len(active))
                     self.assertEqual({r["strategy"]: (r["entry_date"], r["trades"]) for r in opened_rows}, active)
@@ -103,14 +120,16 @@ class CachedStockRankingTest(unittest.TestCase):
                     for rank, (row, score) in enumerate(zip(ranked, scores), start=1):
                         name, average, trades, wins, total = score
                         with self.subTest(rank=rank, strategy=name):
-                            self.assertEqual(row["exit_mode"], EXIT)
+                            dip = name == swing_breadth.NAME
+                            mode = swing_breadth.EXIT if dip else EXIT
+                            self.assertEqual(row["exit_mode"], mode)
                             self.assertEqual(row["trades"], trades)
                             self.assertEqual(row["avgR"], round(average, 3))
                             self.assertEqual(row["win"], round(100 * wins / trades, 1))
                             self.assertEqual(row["totalR"], round(total, 1))
                             chart = self.chart(symbol, "" if name == VCP else name, row["exit_mode"],
                                                "15m" if counts["selections"] % 2 else "1d")
-                            self.assertEqual((chart["sym"], chart["strat"], chart["exit"]), (symbol, name, EXIT))
+                            self.assertEqual((chart["sym"], chart["strat"], chart["exit"]), (symbol, name, mode))
                             self.assertEqual(chart["candidate"], name == VCP)
                             self.assertEqual(chart["top_strategies"], ranked)
                             self.assertEqual(chart["summary"]["n"], trades)
@@ -125,7 +144,7 @@ class CachedStockRankingTest(unittest.TestCase):
                                 entry = dates.tolist().index(datetime.date.fromisoformat(opened["entry_date"]))
                                 self.assertEqual(opened["signal_date"], dates[entry - 1].isoformat())
                                 self.assertEqual(opened["days"], len(daily) - entry)
-                                self.assertEqual(opened["sessions_left"], 40 - opened["days"])
+                                self.assertEqual(opened["sessions_left"], (30 if dip else 40) - opened["days"])
                                 self.assertEqual(row["open_as_of"], chart["as_of"])
                             counts["selections"] += 1
 

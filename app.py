@@ -32,6 +32,7 @@ from lab import momentum, opportunities, stock_bookmarks
 from lab import live as LV
 from lab import swing_live as SW
 from lab import research as RS
+from lab import price_extremes
 from lab import portfolio_alerts, portfolio_bookmarks, portfolio_import, portfolio_review
 from lab.strategies import STRATEGIES
 from lab import angel as AN
@@ -523,6 +524,8 @@ class Handler(SimpleHTTPRequestHandler):
             if u.path == "/api/rt/stream":
                 return self.stream()
             # Research note under the stock chart
+            if u.path == "/api/research/extremes":
+                return self.send_json(price_extremes.report(q.get("sym", ""), fresh=q.get("fresh") == "1"))
             if u.path == "/api/research":
                 sym = q.get("sym", "").upper()
                 if not sym or sym in AN.INDEX_TOKENS:
@@ -531,6 +534,8 @@ class Handler(SimpleHTTPRequestHandler):
                     return self.send_json({"error": "invalid stock symbol"}, 400)
                 return self.send_json(RS.report(sym, fresh=q.get("fresh") == "1"))
             # Strategy Lab
+            if u.path == "/swing-recent.json":
+                return self.send_json(SW.swing_challenge.recent_report())
             if u.path == "/api/lab/momentum":
                 if not self.local_request():
                     return self.send_json({"error": "Open Swing Lab on the local dashboard."}, 403)

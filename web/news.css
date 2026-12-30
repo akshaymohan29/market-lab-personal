@@ -92,7 +92,6 @@ article details .story{font-size:13px;margin-top:8px}
   .price .meta{display:block}
   aside{grid-template-columns:1fr}
 }
-html.dark{color-scheme:dark;--ink:#e5edf9;--muted:#acbcd2;--line:#334359;--blue:#9bbfff;--accent:#6ce3bf;--soft:#233856;--bg:#101925;--panel:#192637;--up:#61d5ac;--down:#ff9a9e;--chip:#0d413b;--amber:#ffcf8e;--warn:#4d3615}
 
 [data-density=compact] body{font:13px/1.4 Inter,system-ui,sans-serif}
 html[data-density=compact]:not(.dark){--bg:#edf0f3;--line:#d9dee6}

@@ -1,0 +1,88 @@
+@import url("/fonts/fonts.css");
+
+/* Shared dashboard palette. The saved dark preference filters this light base,
+   including the existing canvas charts, once at the document root. */
+html:root,:host {
+  --ml-bg:#edf0f3;
+  --ml-surface:#fff;
+  --ml-surface-soft:#f4f6f9;
+  --ml-ink:#141a26;
+  --ml-secondary:#2b3445;
+  --ml-muted:#6b7385;
+  --ml-line:#d9dee6;
+  --ml-blue:#2563eb;
+  --ml-blue-soft:#e8efff;
+  --ml-up:#2f9e5f;
+  --ml-up-soft:#e7f5ec;
+  --ml-down:#d6455d;
+  --ml-down-soft:#fbe9ec;
+  --ml-amber:#8a5a00;
+  --ml-warning-soft:#fff6dc;
+  --ml-custom:#a21caf;
+  --ml-body:"Inter",system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  --ml-heading:"Barlow Condensed","Inter",system-ui,sans-serif;
+  --ml-number:"JetBrains Mono",ui-monospace,"SFMono-Regular",Consolas,monospace;
+  --bg:var(--ml-bg);
+  --card:var(--ml-surface);
+  --panel:var(--ml-surface);
+  --ink:var(--ml-ink);
+  --ink2:var(--ml-secondary);
+  --muted:var(--ml-muted);
+  --line:var(--ml-line);
+  --blue:var(--ml-blue);
+  --accent:var(--ml-blue);
+  --soft:var(--ml-blue-soft);
+  --up:var(--ml-up);
+  --green:var(--ml-up);
+  --upbg:var(--ml-up-soft);
+  --down:var(--ml-down);
+  --red:var(--ml-down);
+  --downbg:var(--ml-down-soft);
+  --amber:var(--ml-amber);
+  --warn:var(--ml-warning-soft);
+  --chip:var(--ml-blue-soft);
+  color-scheme:light;
+}
+html:root {background:var(--ml-bg)}
+html:root.dark {filter:invert(.92) hue-rotate(180deg)}
+body,:host {color:var(--ml-ink);background:var(--ml-bg);font-family:var(--ml-body)}
+html[data-page="smart"] body,:host(#smart-host) {font-family:var(--ml-number)}
+h1,h2,h3,.cond {font-family:var(--ml-heading);font-weight:700}
+body :is(button,input,select,textarea),:host :is(button,input,select,textarea) {font-family:var(--ml-body)}
+code,pre,.mono {font-family:var(--ml-number)}
+.price strong,.price .change,.metrics strong,.metric b,.signals strong,.feed b {
+  font-family:var(--ml-number);
+  font-variant-numeric:tabular-nums;
+}
+[data-page="portfolio"] #saved-positions td:not(:first-child) {font-family:var(--ml-number)}
+[data-page="portfolio"] :is(.metrics>div,th),
+[data-page="news"] :is(.signals,.headings),
+[data-page="data"] :is(.metric,.tablewrap th),
+:host(#data-host) :is(.metric,.tablewrap th) {background:var(--ml-surface-soft)}
+.gain {color:var(--ml-up)}
+.loss,.error {color:var(--ml-down)}
+:focus-visible {outline-color:var(--ml-blue)}
+
+.ml-theme-toggle {
+  box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;
+  width:var(--ml-control,34px);min-height:var(--ml-control,34px);flex:none;
+  padding:5px;border:1px solid var(--ml-line);border-radius:6px;
+  background:var(--ml-surface);color:var(--ml-ink);cursor:pointer;
+}
+.ml-theme-toggle:hover {border-color:var(--ml-blue)}
+.ml-theme-toggle svg {width:17px;height:17px}
+.ml-theme-toggle:focus-visible {outline:2px solid var(--ml-blue);outline-offset:2px}
+.ml-nav .ml-theme-toggle {margin-left:auto;color:inherit;background:transparent;border-color:#475775}
+.ml-nav .ml-theme-toggle~#compact-toggle {margin-left:0}
+
+/* Modal dialogs render in the top layer, outside the root filter. */
+html.dark dialog {filter:invert(.92) hue-rotate(180deg);color-scheme:light}
+.open-trade-dialog[data-theme="dark"] {
+  filter:invert(.92) hue-rotate(180deg);
+  color-scheme:light;
+  --surface:var(--ml-surface);--tile:var(--ml-surface-soft);--border:var(--ml-line);
+  --text:var(--ml-ink);--subtle:var(--ml-muted);--accent:var(--ml-blue);
+  --gain:var(--ml-up);--loss:var(--ml-down);
+}
+.open-trade-dialog :is(h2,h3) {font-family:var(--ml-heading)}
+.open-trade-dialog.breadth-strategy[data-theme] {--accent:var(--ml-custom)}

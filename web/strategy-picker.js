@@ -1,6 +1,49 @@
 const BREADTH_STRATEGY = "Market-wide dip in an uptrend";
 const BREADTH_COLOR = "#a21caf";
 
+function swingExitLabel(exit, label) {
+  if (exit === "breadth_growth30") return "Experimental revision · +20.5% price or 30 sessions";
+  if (exit === "breadth_run30") return "Earlier version · +10.5% price or 30 sessions";
+  if (exit === "breadth_price30") return "Earlier version · +10% price or 30 sessions";
+  return label;
+}
+
+function swingExitChoices(exits, strategy) {
+  return Object.entries(exits).filter(([key]) => !key.startsWith("breadth_") || strategy === BREADTH_STRATEGY)
+    .map(([key, label]) => [key, swingExitLabel(key, label)]);
+}
+
+function createStrategyExitMemory() {
+  const exits = new Map();
+  return Object.freeze({
+    remember(strategy, exit) {
+      // An unresolved custom default should not hide the catalogue's version.
+      if (strategy && !(strategy === BREADTH_STRATEGY && !exit)) exits.set(strategy, exit || "");
+    },
+    choose(strategy, {explicit, ranked, defaults = {}} = {}) {
+      return explicit ?? exits.get(strategy) ?? ranked ?? defaults[strategy] ?? "";
+    }
+  });
+}
+
+function breadthScore(summary) {
+  if (!summary.goal_pct) {
+    return '<div class="warn">This server still counts any profit. Restart Market Lab and refresh for the 10% net goal and 30-session exit.</div>';
+  }
+  const s = summary;
+  const rate = s.win == null ? "–" : s.win + "%";
+  const avg = s.avg_net == null ? "–" : (s.avg_net > 0 ? "+" : "") + s.avg_net + "%";
+  return `<div class="ts"><div>≥${s.goal_pct}% net / trade<b>${s.wins}/${s.n} · ${rate}</b></div>
+    <div>≥${s.goal_pct}% price gain<b>${s.price_runs}/${s.n}</b></div><div>Avg net / trade<b>${avg}</b></div></div>
+    <div class="muted">Goal per closed trade · ≥${s.goal_pct}% after costs${s.goal_sessions ? " within " + s.goal_sessions + " sessions" : ""} · Other gains ${s.profitable - s.wins} · Total ${s.totR ?? 0}R</div>`;
+}
+
+function tradeGoalLabel(trade) {
+  if (trade.goal_met == null) return "";
+  if (!trade.goal_met && trade.days > 30) return " · Beyond 30 sessions";
+  return trade.goal_met ? " · Goal met" : " · Below goal";
+}
+
 // Shared by the standalone chart pages and their dashboard shadow roots.
 function createStrategyPicker(select, button, menu) {
   let previous = "";
@@ -164,7 +207,7 @@ function renderStockRanking(status, enabled, result) {
   } else if (ranks.length < 5) {
     detail = `${ranks.length} of 5 shown. Each strategy needs 3 closed trades under its ranking exit.`;
   } else {
-    detail = "Ranked by average net R after costs. Market-wide dip uses its ATR exit. Other rules use 3R / 40 sessions.";
+    detail = "Ranked by average net R after costs. Market-wide dip uses its default exit. Other rules use 3R / 40 sessions.";
   }
   const message = "Top 5 swing strategies · " + detail +
     (ranks?.some(row => row.open_trade) ? " Open badges use the ranked exit and completed daily candles." : "");
@@ -199,7 +242,7 @@ function renderOpenSwingTrade(result, trade) {
   const net = trade.pct == null ? "—" : `${trade.pct > 0 ? "+" : ""}${trade.pct}%`;
   const asOf = closed ? (trade.t_out ?? result.as_of) : result.as_of;
   return `<div class="trade-detail-summary">
-    <div><span>${closed ? "Closed" : "Open"} · Simulated ${direction}</span><small>${closed ? "Exited" : "As of"} ${date(asOf)}${result.history_stale && !closed ? " · Daily data is behind" : ""}</small></div>
+    <div><span>${closed ? "Closed" : "Open"} · Simulated ${direction}${tradeGoalLabel(trade)}</span><small>${closed ? "Exited" : "As of"} ${date(asOf)}${result.history_stale && !closed ? " · Daily data is behind" : ""}</small></div>
     <div><strong data-return="${Math.sign(Number(trade.pct) || 0)}">${net}</strong><small>${closed ? "Net return after costs" : "Open return after costs"}</small></div>
   </div>
   <section aria-label="Trade price history">
@@ -215,6 +258,10 @@ function renderOpenSwingTrade(result, trade) {
     ["Entry", priceLevel(trade.p_in, {fromEntry: false})], [closed ? "Exit price" : "Latest close", priceLevel(trade.p_out)],
     ["Initial stop · risk", priceLevel(trade.stop)], ["Fixed target · potential", trade.target == null ? "None" : priceLevel(trade.target)],
   ])}
+  ${result.saved ? group("Swing Lab simulation", [
+    ["Shares", trade.quantity], ["Cost incl. fees", price(trade.debit)],
+    ["Sale proceeds", price(trade.debit + trade.pnl)], ["Net P&L", price(trade.pnl)]
+  ]) : ""}
   <p class="trade-detail-note">${closed ? "This completed trade includes estimated costs and the selected exit rule." : "The entry session counts toward time held. The exit rule can close the trade sooner."}</p>`;
 }
 
@@ -226,11 +273,13 @@ function showOpenSwingTrade(container, row, result, trade, chartData) {
   const closed = trade?.status === "CLOSED";
   const title = closed ? "Historical trade details" : "Open trade details";
   dialog.setAttribute("aria-label", title);
-  dialog.dataset.theme = document.documentElement.classList.contains("dark") ? "dark" : "light";
+  const syncTheme = () => { dialog.dataset.theme = document.documentElement.classList.contains("dark") ? "dark" : "light"; };
+  syncTheme();
+  document.addEventListener("marketlab:theme-change", syncTheme);
   dialog.innerHTML = `<header><div><h2>${title}</h2><div class="open-trade-context"></div></div>
     <form method="dialog"><button type="submit" autofocus>Close</button></form></header>
     ${renderOpenSwingTrade(result, trade)}`;
-  dialog.querySelector(".open-trade-context").textContent = [result.sym, result.strat, result.exit_name].filter(Boolean).join(" · ");
+  dialog.querySelector(".open-trade-context").textContent = [result.sym, result.strat, swingExitLabel(result.exit, result.exit_name)].filter(Boolean).join(" · ");
   dialog.addEventListener("click", event => event.stopPropagation());
   dialog.addEventListener("keydown", event => {
     if (event.key === "Escape") {
@@ -240,6 +289,7 @@ function showOpenSwingTrade(container, row, result, trade, chartData) {
     }
   });
   dialog.addEventListener("close", () => {
+    document.removeEventListener("marketlab:theme-change", syncTheme);
     dialog.remove();
     // The chart's periodic refresh can replace the row while the dialog is open.
     const currentRow = row.isConnected ? row : container.querySelector('.open-trade-action[aria-haspopup="dialog"]');

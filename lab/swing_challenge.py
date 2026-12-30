@@ -1,10 +1,11 @@
-"""Offline swing research. No broker or paper-account writes."""
+"""Swing research from cached daily candles. No broker or paper-account writes."""
 
 import argparse
 import json
 from collections import defaultdict
 from decimal import Decimal
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 
 import numpy as np
 import pandas as pd
@@ -18,9 +19,15 @@ COLUMNS = ["open", "high", "low", "close", "volume"]
 CHECKS = {"early": "2011-01-01", "extra": "2015-01-01", "bridge": "2022-01-01"}
 SAMPLES = {**CHECKS, "archive": "2016-01-01", "local": "2023-01-01"}
 NAME = model.NAME
-COMPARE = "Same ATR exits"
+COMPARE = "Same 30-session exits"
 ORIGINAL = "Chart exits"
 COST = swing.COST * 100
+REPORTS = FOLDER / "run-30"
+RECENT = Path(__file__).resolve().parents[1] / "web/swing-recent.json"
+INITIAL = 1_000_000
+# Extra replays of #24 isolate the price target, old exit and frequency trade-off.
+WIDER = "Breadth below 20%"
+VARIANTS = {COMPARE: "default", model.PRICE_EXIT: "price-10", model.ATR_EXIT: "original", WIDER: "wider"}
 
 
 def universe(sample):
@@ -62,30 +69,22 @@ def breadth(frames):
 
 
 def bracket(f, start, stop, target, limit=model.SESSIONS):
-    """Next open, then conservative stop first on ambiguous daily candles."""
-    for j in range(start, min(start + limit, f["n"])):
-        if f["o"][j] <= stop:
-            return j, f["o"][j], "gap_stop"
-        if f["o"][j] >= target:
-            return j, f["o"][j], "target"
-        if f["l"][j] <= stop:
-            return j, stop, "stop"
-        if f["h"][j] >= target:
-            return j, target, "target"
-    return j, f["c"][j], "time" if j == start + limit - 1 else "open"
+    """Share the chart's gap, same-bar and incomplete-position handling."""
+    return swing.follow(f, start, stop, "fixed", details=True, target=target, session_limit=limit)
 
 
-def replay(f, mask, target_atr, risk_atr):
+def replay(f, mask, mode=model.EXIT):
     busy = -1
     for i in np.flatnonzero(mask):
         start = i + 1
         if start <= busy or start == f["n"]:
             continue
         entry, unit = f["o"][start], f["atr"][i]
-        if not swing.entry_risk(entry, entry - risk_atr * unit):
+        stop = entry - model.STOP_ATR * unit
+        if not swing.entry_risk(entry, stop):
             continue
-        stop, target = entry - risk_atr * unit, entry + target_atr * unit
-        busy, fill, why = bracket(f, start, stop, target)
+        target = model.target_price(entry, unit, mode)
+        busy, fill, why = bracket(f, start, stop, target, model.session_limit(mode))
         yield i, start, busy, entry, stop, target, fill, why
 
 
@@ -93,14 +92,17 @@ def metrics(group):
     p = group.loc[group.reason != "open"].copy()
     x = p.net
     positive = x > 0
+    hits = model.meets_goal(x)
     day = p.groupby("entry_day").net
     losses = x[x < 0]
     return dict(
         trades=len(x),
-        wins=int(positive.sum()),
+        wins=int(hits.sum()),
+        profitable=int(positive.sum()),
+        price_runs=int(model.meets_goal(100 * (p["fill"] / p.entry - 1)).sum()),
         dates=p.entry_day.nunique(),
         stocks=p.symbol.nunique(),
-        win_pct=100 * positive.mean(),
+        win_pct=100 * hits.mean(),
         avg_net=x.mean(),
         median=x.median(),
         avg_gain=x[positive].mean(),
@@ -110,7 +112,7 @@ def metrics(group):
         day_weighted=day.mean().mean(),
         open_trades=len(group) - len(p),
         stress_avg=p.stress.mean(),
-        stress_win_pct=100 * (p.stress > 0).mean(),
+        stress_win_pct=100 * model.meets_goal(p.stress).mean(),
     )
 
 
@@ -131,7 +133,7 @@ def results(sample, start_date):
         if first >= len(d):
             continue
         can_enter = np.array([next_day.get(a) == z for a, z in zip(days, days[1:])] + [False])
-        mask = (b < model.MAX_BREADTH) & model.dip(f) & eligible
+        mask = model.dip(f) & eligible & can_enter
         mask[:first] = False
         if sample == "local" and days[-1] == dates[-1]:
             readings.append(model.observe(sym, f))
@@ -167,7 +169,7 @@ def results(sample, start_date):
 
         for name in [NAME, *swing.STRATS]:
             if name == NAME:
-                signal = mask
+                signal = mask & (b < model.MAX_BREADTH)
             else:
                 signal = np.zeros(len(d), bool)
                 stops = {}
@@ -178,11 +180,14 @@ def results(sample, start_date):
                         signal[i] = True
                         stops[i] = stop
             signal &= can_enter
-            for i, ie, j, entry, stop, target, price, why in replay(
-                f, signal & valid, model.TARGET_ATR, model.STOP_ATR
-            ):
-                record(name, COMPARE, i, ie, j, entry, stop, target, price, why)
+            for trade in replay(f, signal & valid):
+                record(name, COMPARE, *trade)
             if name == NAME:
+                for mode in (model.PRICE_EXIT, model.ATR_EXIT):
+                    for trade in replay(f, signal, mode):
+                        record(name, mode, *trade)
+                for trade in replay(f, mask & (b < 0.20)):
+                    record(name, WIDER, *trade)
                 continue
             busy = -1
             for i in np.flatnonzero(signal):
@@ -233,7 +238,7 @@ def compare(trials):
     return pd.DataFrame(rows).sort_values(["mode", "win_pct"], ascending=[True, False])
 
 
-def allocate(group, closes, slots=model.SLOTS, initial=1_000_000):
+def allocate(group, closes, slots=model.SLOTS, initial=INITIAL, *, risk=None):
     """Trade only the highest signal-date RS. Ties by symbol. No recycling exit cash at open."""
     cash = Decimal(initial)
     equity = cash
@@ -245,6 +250,7 @@ def allocate(group, closes, slots=model.SLOTS, initial=1_000_000):
     for order in ranked.itertuples(index=False):
         orders[order.entry_day].append(order)
     for day, marks in closes.iterrows():
+        entries = 0
         if day in orders:
             budget = capital.money(equity / slots)
             for trade in orders[day]:
@@ -252,10 +258,15 @@ def allocate(group, closes, slots=model.SLOTS, initial=1_000_000):
                     break
                 if trade.symbol in live or not np.isfinite(trade.rs):
                     continue
-                qty, debit = capital.position(min(budget, cash), Decimal(str(trade.entry)))
+                allowance = min(budget, cash)
+                if risk is not None:
+                    allowance = min(allowance, capital.money(
+                        equity * Decimal(str(risk)) * Decimal(str(trade.entry / (trade.entry - trade.stop)))))
+                qty, debit = capital.position(allowance, Decimal(str(trade.entry)))
                 if not qty:
                     continue
                 live[trade.symbol] = (trade, qty, debit, trade.entry)
+                entries += 1
                 cash -= debit
         held = Decimal(0)
         for symbol, (trade, qty, debit, mark) in list(live.items()):
@@ -280,8 +291,8 @@ def allocate(group, closes, slots=model.SLOTS, initial=1_000_000):
                     live[symbol] = trade, qty, debit, mark
                 held += capital.money(Decimal(str(mark)) * qty)
         equity = cash + held
-        daily.append((day, float(equity), float(cash), len(live)))
-    ledger = pd.DataFrame(daily, columns=["day", "equity", "cash", "held"])
+        daily.append((day, float(equity), float(cash), len(live), entries))
+    ledger = pd.DataFrame(daily, columns=["day", "equity", "cash", "held", "entries"])
     closed = pd.DataFrame(pnl) if pnl else group.iloc[:0].copy()
     stats = metrics(closed)
     peak = ledger.equity.cummax().clip(lower=initial)
@@ -294,30 +305,166 @@ def allocate(group, closes, slots=model.SLOTS, initial=1_000_000):
     return stats, closed, ledger
 
 
-def portfolios(trials, frames, start):
+def period_scores(closed, ledger, initial=INITIAL):
+    """Split one continuous account at year ends. A trade is scored once, on its exit."""
+    days = pd.to_datetime(ledger.day)
+    exits = pd.to_datetime(closed.last_day)
+
+    def score(account, trades, opening):
+        peak = account.equity.cummax().clip(lower=opening)
+        ending = float(account.equity.iloc[-1])
+        entries = account.loc[account.entries > 0, "day"]
+        return dict(
+            wins=int(model.trade_goal(trades.net, trades.sessions).sum()),
+            trades=len(trades),
+            avg_net=round(float(trades.net.mean()), 4) if len(trades) else None,
+            worst_net=round(float(trades.net.min()), 4) if len(trades) else None,
+            return_pct=round(100 * (ending / opening - 1), 4),
+            max_drawdown_pct=round(100 * float((account.equity / peak - 1).min()), 4),
+            open_trades=int(account.held.iloc[-1]),
+            dates=len(entries),
+            pnl=round(ending - opening, 2),
+            last_entry=str(entries.iloc[-1]) if len(entries) else None,
+            last_exit=str(trades.last_day.max()) if len(trades) else None,
+        )
+
+    periods = {"all": score(ledger, closed, initial)}
+    opening = initial
+    for year, account in ledger.groupby(days.dt.year):
+        periods[str(year)] = score(account, closed.loc[exits.dt.year == year], opening)
+        opening = float(account.equity.iloc[-1])
+    return periods
+
+
+def six_month_scores(ledger):
+    """Close-to-close six-calendar-month returns of one continuous cash account."""
+    days = pd.DatetimeIndex(pd.to_datetime(ledger.day))
+    equity = ledger.equity.to_numpy(dtype=float)
+    starts = days.searchsorted(days - pd.DateOffset(months=6), side="right") - 1
+    ends = np.flatnonzero(starts >= 0)
+    starts = starts[ends]
+    if not len(ends):
+        return dict(windows=0, doubled=0, median_pct=None, latest=None, best=None, worst=None)
+    growth = equity[ends] / equity[starts] - 1
+
+    def window(k):
+        a, b = int(starts[k]), int(ends[k])
+        interval = ledger.iloc[a + 1:b + 1]
+        marks = pd.Series(equity[a:b + 1])
+        return dict(
+            start=str(days[a].date()), end=str(days[b].date()),
+            return_pct=round(float(growth[k] * 100), 4),
+            opening=round(float(equity[a]), 2), ending=round(float(equity[b]), 2),
+            max_drawdown_pct=round(float((marks / marks.cummax() - 1).min() * 100), 4),
+            entry_days=int(interval.entries.gt(0).sum()),
+            cash_only_days=int(interval.held.eq(0).sum()), sessions=len(interval),
+        )
+
+    return dict(windows=len(ends), doubled=int((growth >= 1).sum()),
+                median_pct=round(float(np.median(growth) * 100), 4),
+                latest=window(-1), best=window(int(np.argmax(growth))), worst=window(int(np.argmin(growth))))
+
+
+def simulated_exits(closed):
+    """The table and linked charts share the same allocated fills and cash costs."""
+    ordered = closed.sort_values(["last_day", "symbol"], ascending=[False, True])
+    return [
+        dict(symbol=t.symbol, signal=str(t.signal_day), bought=str(t.entry_day), sold=str(t.last_day),
+             sessions=int(t.sessions), quantity=int(t.quantity), entry=round(float(t.entry), 2),
+             stop=round(float(t.stop), 2), target=round(float(t.target), 2), exit=round(float(t.fill), 2),
+             reason=t.reason, net_pct=float(t.net), goal_met=bool(model.trade_goal(t.net, t.sessions)),
+             net_r=round(float(t.pnl / (t.quantity * (t.entry - t.stop))), 2),
+             debit=float(t.debit), pnl=float(t.pnl))
+        for t in ordered.itertuples(index=False)
+    ]
+
+
+def portfolios(trials, frames, start, *, recent=None):
     cols = set(trials.symbol)
     closes = pd.DataFrame({s: d.close for s, d in frames.items() if s in cols}).sort_index()
     closes = closes.loc[closes.index >= pd.Timestamp(start)]
     closes.index = closes.index.date
     stats = []
-    chosen = (trials.iloc[:0].copy(), pd.DataFrame())
+    chosen = {}
     for (rule, mode), group in trials.groupby(["rule", "mode"]):
         row, t, equity = allocate(group, closes)
         stats.append(dict(rule=rule, mode=mode, **row))
+        if recent is not None and mode in (COMPARE, ORIGINAL):
+            result = dict(rule=rule, mode=mode, periods=period_scores(t, equity),
+                          six_month=six_month_scores(equity))
+            if rule == NAME:
+                result["simulations"] = simulated_exits(t)
+            recent.append(result)
         if rule == NAME:
-            chosen = t, equity
-    return pd.DataFrame(stats), chosen[0], chosen[1]
+            chosen[mode] = t, equity
+    return pd.DataFrame(stats), chosen
+
+
+def save_recent(path, rows, snapshot):
+    """Publish the strategy comparison and simulated exits, without personal account data."""
+    expected = {(s, m) for s in swing.STRATS for m in (COMPARE, ORIGINAL)} | {(NAME, COMPARE)}
+    if (not snapshot or not snapshot["ready"] or len(rows) != len(expected)
+            or {(r["rule"], r["mode"]) for r in rows} != expected):
+        raise ValueError("Recent comparison needs a full daily scan and all 24 strategies")
+    years = set(rows[0]["periods"])
+    if not {"all", snapshot["session"][:4]} <= years or any(set(r["periods"]) != years for r in rows):
+        raise ValueError("Each strategy needs the same comparison years through the latest close")
+    model_row = next(r for r in rows if r["rule"] == NAME)
+    fills = model_row["simulations"]
+    total = model_row["periods"]["all"]
+    if len(fills) != total["trades"] or sum(t["goal_met"] for t in fills) != total["wins"]:
+        raise ValueError("Simulated trades do not match the comparison")
+    if any("six_month" not in row for row in rows):
+        raise ValueError("Each strategy needs a six-month account test")
+    report = dict(name=NAME, exit=model.EXIT, exit_label=model.EXIT_LABELS[model.EXIT],
+                  through=snapshot["session"], rows=rows,
+                  goal_pct=model.GOAL_PCT, limit=model.SESSIONS)
+    payload = json.dumps(report, allow_nan=False, indent=2) + "\n"
+    path.parent.mkdir(exist_ok=True, parents=True)
+    with NamedTemporaryFile(mode="w", dir=path.parent, delete=False, encoding="utf-8") as out:
+        out.write(payload)
+    Path(out.name).replace(path)
+
+
+def recent_report():
+    """The bundled report also works on a server launched before automatic updates."""
+    reports = []
+    for path in (RECENT, REPORTS / "recent.json"):
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+            if (isinstance(data, dict) and data.get("exit") == model.EXIT and data.get("through")
+                    and data.get("exit_label") == model.EXIT_LABELS[model.EXIT]
+                    and all("six_month" in row for row in data.get("rows", []))
+                    and data.get("rows") and data.get("goal_pct") == model.GOAL_PCT and data.get("limit") == model.SESSIONS):
+                reports.append(data)
+        except (OSError, ValueError):
+            continue
+    return max(reports, key=lambda r: r["through"], default={})
+
+
+def refresh_recent(scan):
+    """Run after Radar completes a new full session, using only local daily prices."""
+    if not scan["ready"] or recent_report().get("through", "") >= scan["session"]:
+        return
+    start = SAMPLES["local"]
+    trials, frames, _, snapshot = results("local", start)
+    if not snapshot or snapshot["session"] != scan["session"]:
+        raise ValueError("Daily candles and Radar have different closing dates")
+    rows = []
+    portfolios(trials, frames, start, recent=rows)
+    save_recent(REPORTS / "recent.json", rows, snapshot)
 
 
 def checks(blocks):
     """Pool trade counts. Report each independently funded account separately."""
     keys = ["rule", "mode"]
-    frames = {name: blocks[name].set_index(keys) for name in CHECKS}
+    frames = {name: df[df["mode"].isin([COMPARE, ORIGINAL])].set_index(keys)
+              for name, df in blocks.items() if name in CHECKS}
     expected = {(name, mode) for name in swing.STRATS for mode in (COMPARE, ORIGINAL)}
     expected.add((NAME, COMPARE))
     if any(set(frame.index) != expected for frame in frames.values()):
         raise ValueError("Missing strategy in the historical comparison")
-    cols = ["wins", "trades", "dates", "open_trades"]
+    cols = ["wins", "profitable", "price_runs", "trades", "dates", "open_trades"]
     combined = sum(frame[cols] for frame in frames.values())
     counts = combined.trades.replace(0, np.nan)
     combined["win_pct"] = 100 * combined.wins / counts
@@ -328,43 +475,88 @@ def checks(blocks):
     return combined.reset_index().sort_values(["mode", "win_pct"], ascending=[True, False])
 
 
+def overview(closed, blocks, mode):
+    """Separate the size of a realized gain from a price touch and a small profit."""
+    stats = metrics(closed)
+    gaps = pd.to_datetime(closed.entry_day.drop_duplicates().sort_values()).diff().dt.days
+    periods = []
+    for sample, block in blocks.items():
+        row = block.loc[(block.rule == NAME) & (block["mode"] == mode)].iloc[0]
+        periods.append(dict(sample=sample, **{k: row[k] for k in (
+            "trades", "wins", "dates", "open_trades", "avg_net", "return_pct", "max_drawdown_pct"
+        )}))
+    stats.update(
+        open_trades=sum(p["open_trades"] for p in periods),
+        avg_sessions=closed.sessions.mean(),
+        median_gap_days=gaps.median(),
+        longest_gap_days=gaps.max(),
+        stops=closed.reason.isin(["stop", "gap_stop"]).sum(),
+        time_exits=closed.reason.eq("time").sum(),
+    )
+    # Keep the dashboard JSON free of non-finite numbers and NumPy scalars.
+    summary = json.loads(pd.DataFrame([stats]).to_json(orient="records", double_precision=4))[0]
+    summary["periods"] = json.loads(pd.DataFrame(periods).to_json(orient="records", double_precision=4))
+    return summary
+
+
 def run(samples, *, publish=False):
-    FOLDER.mkdir(exist_ok=True, parents=True)
-    blocks, trades = {}, {}
-    snapshot = None
+    REPORTS.mkdir(exist_ok=True, parents=True)
+    blocks, trades = {}, defaultdict(dict)
+    signals = []
+    snapshot = through = None
     for sample, start in samples.items():
         trials, frames, market, scan = results(sample, start)
+        if sample == "local":
+            through = market.index[-1].date()
         if scan:
             snapshot = {k: v for k, v in scan.items() if k != "rows"}
-        compare(trials).to_csv(FOLDER / f"{sample}-v2.csv", index=False)
-        block, selected, ledger = portfolios(trials, frames, start)
+        signals.append(trials.loc[(trials.rule == NAME) & (trials["mode"] == COMPARE)].copy())
+        compare(trials).to_csv(REPORTS / f"{sample}-signals.csv", index=False)
+        recent_rows = [] if publish and sample == "local" else None
+        block, chosen = portfolios(trials, frames, start, recent=recent_rows)
+        if recent_rows is not None:
+            save_recent(RECENT, recent_rows, snapshot)
         blocks[sample] = block
-        trades[sample] = selected
-        block.to_csv(FOLDER / f"{sample}-portfolio.csv", index=False)
-        selected.to_csv(FOLDER / f"{sample}-selected.csv", index=False)
-        ledger.to_csv(FOLDER / f"{sample}-equity.csv", index=False)
-        print(sample, market.index[-1].date(), metrics(selected), flush=True)
+        block.to_csv(REPORTS / f"{sample}-portfolio.csv", index=False)
+        for mode, (selected, ledger) in chosen.items():
+            trades[mode][sample] = selected
+            prefix = f"{sample}-{VARIANTS[mode]}"
+            selected.to_csv(REPORTS / f"{prefix}-selected.csv", index=False)
+            ledger.to_csv(REPORTS / f"{prefix}-equity.csv", index=False)
+        main = block.loc[(block.rule == NAME) & (block["mode"] == COMPARE)].iloc[0]
+        print(sample, market.index[-1].date(), f"{main.wins}/{main.trades} earned ≥10% net, "
+              f"{main.open_trades} open, account {main.return_pct:+.2f}%", flush=True)
         del trials, frames
-    if not CHECKS.keys() <= blocks.keys():
+    if not SAMPLES.keys() <= blocks.keys():
         return
     scores = checks(blocks)
-    scores.to_csv(FOLDER / "checks.csv", index=False)
-    checked = pd.concat([trades[k] for k in CHECKS]).sort_values(["entry_day", "symbol"])
-    checked.to_csv(FOLDER / "checked-trades.csv", index=False)
-    pooled = pd.concat(trades.values()).sort_values(["entry_day", "symbol"])
-    pooled.to_csv(FOLDER / "all-trades.csv", index=False)
-    print("Historical check including 2015", metrics(checked))
-    print("Including development", metrics(pooled))
+    scores.to_csv(REPORTS / "checks.csv", index=False)
+    checked = pd.concat([trades[COMPARE][k] for k in CHECKS]).sort_values(["entry_day", "symbol"])
+    checked.to_csv(REPORTS / "checked-trades.csv", index=False)
+    variants = {}
+    for mode, key in VARIANTS.items():
+        pooled = pd.concat(trades[mode].values()).sort_values(["entry_day", "symbol"])
+        pooled.to_csv(REPORTS / f"{key}-trades.csv", index=False)
+        variants[key] = overview(pooled, blocks, mode)
+        v = variants[key]
+        print(f"{key}: {v['wins']}/{v['trades']} earned ≥10% net, average {v['avg_net']:.2f}%")
     if publish:
         # Only aggregate statistics are bundled with the app. No stock-level data.
-        full = metrics(pooled)
-        overall = {k: round(float(full[k]), 4) for k in ("win_pct", "avg_gain", "avg_loss", "worst")}
-        overall.update({k: int(full[k]) for k in ("trades", "wins", "dates")})
+        unallocated = metrics(pd.concat(signals))
+        local = trades[COMPARE]["local"]
+        last_year = through.year
+        recent = local[pd.to_datetime(local.entry_day).dt.year == last_year]
+        current = metrics(recent)
         summary = dict(
             name=NAME,
+            exit=model.EXIT,
             snapshot=snapshot,
-            overall=overall,
-            rows=json.loads(scores.to_json(orient="records", double_precision=4)),
+            through=str(through),
+            unallocated={k: int(unallocated[k]) for k in ("wins", "trades", "dates")},
+            latest_year=dict(year=last_year, **{k: int(current[k]) for k in ("wins", "trades", "dates")}),
+            overall=variants.pop("default"),
+            variants=variants,
+            rows=json.loads(scores.to_json(orient="records", double_precision=6)),
         )
         target = Path(__file__).resolve().parents[1] / "web/swing-study.json"
         target.write_text(json.dumps(summary, indent=2, allow_nan=False) + "\n", encoding="utf-8")
@@ -373,8 +565,6 @@ def run(samples, *, publish=False):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--all", action="store_true", help="Include the prepared NSE archive")
-    parser.add_argument("--publish", action="store_true", help="Update the local dashboard comparison")
+    parser.add_argument("--publish", action="store_true", help="Update recent dashboard years, plus the archive with --all")
     args = parser.parse_args()
-    if args.publish and not args.all:
-        parser.error("--publish needs all five windows. Add --all.")
     run(SAMPLES if args.all else {"local": SAMPLES["local"]}, publish=args.publish)

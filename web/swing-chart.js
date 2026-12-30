@@ -1,5 +1,47 @@
 const swingSession = time => Math.floor((time + 19800) / 86400);
 
+// A portfolio row is a completed allocation. Replaying the stock alone can
+// select extra signals and always uses a different reference size for costs.
+const BREADTH_SAVED = "breadth_saved";
+function savedSwingChart(report, sym, entry) {
+  const fills = report?.rows?.find(row => row.rule === BREADTH_STRATEGY)?.simulations;
+  if (!["breadth_run30", "breadth_growth30"].includes(report?.exit) || report.limit !== 30 || report.goal_pct !== 10 || !Array.isArray(fills)) {
+    throw Error("The 30-session Swing Lab report is unavailable. Refresh Swing Lab.");
+  }
+  const stamp = day => Date.parse(day + "T09:15:00+05:30") / 1000;
+  const reasons = {target:"Target", time:"30-session limit", stop:"Stop", gap_stop:"Gap below stop"};
+  const trades = fills.filter(t => t.symbol === sym).reverse().map(t => {
+    if (!Number.isInteger(t.quantity) || !Number.isFinite(t.stop) || !Number.isFinite(t.net_r)) {
+      throw Error("This report is missing the trade's position details. Refresh Swing Lab.");
+    }
+    return {
+      side:1, status:"CLOSED", signal_date:t.signal, entry_date:t.bought, days:t.sessions,
+      t_in:stamp(t.bought), t_out:stamp(t.sold), p_in:t.entry, p_out:t.exit, stop:t.stop, target:t.target,
+      pct:Number(t.net_pct.toFixed(2)), R:t.net_r, goal_met:t.goal_met, reason:reasons[t.reason] || "Rule exit",
+      quantity:t.quantity, debit:t.debit, pnl:t.pnl
+    };
+  });
+  const selected = entry ? trades.find(t => t.entry_date === entry) : trades.at(-1);
+  if (entry && !selected) throw Error("That entry is missing from the current report. Reopen the trade from Swing Lab.");
+  return {sym, tf:"1d", swing:true, saved:true, as_of:report.through, strat:BREADTH_STRATEGY,
+          exit:report.exit, exit_name:report.exit_label, trades, selected, summary:{n:trades.length}};
+}
+
+function savedSwingSummary(t) {
+  if (!t) return '<div class="st none">No closed Swing Lab trades for this stock in the report.</div>';
+  const date = time => new Date(time * 1000).toLocaleDateString("en-IN", {timeZone:"Asia/Kolkata", day:"numeric", month:"short", year:"numeric"});
+  const cash = n => n.toLocaleString("en-IN", {style:"currency", currency:"INR"});
+  return `<div class="st none">
+    <b class="${t.goal_met ? "up" : t.pct < 0 ? "down" : ""}">${t.pct > 0 ? "+" : ""}${t.pct.toFixed(2)}% net${tradeGoalLabel(t)}</b>
+    <div>Buy ${date(t.t_in)} · ${cash(t.p_in)}</div>
+    <div>Sell ${date(t.t_out)} · ${cash(t.p_out)}</div>
+    <div>${t.reason === "30-session limit" ? "Exit at the 30-session limit" : t.days + " sessions · " + t.reason}</div>
+    <div>Stop ${cash(t.stop)} · Target ${cash(t.target)}</div>
+    <div>${t.quantity} shares · Cost incl. fees ${cash(t.debit)}</div>
+    <div>Net P&amp;L <b>${t.pnl > 0 ? "+" : ""}${cash(t.pnl)}</b></div>
+  </div>`;
+}
+
 function swingTradePricePath(result, trade, chartData) {
   if (trade.price_path) return trade.price_path;
   // A running server may still send the older trade payload. Reuse its loaded daily chart.
@@ -37,7 +79,7 @@ function drawSwingTradePrice(dialog, result, trade, chartData) {
   const show = point => {
     const kind = trade.status === "CLOSED" && point.time === points.at(-1).time ? "Exit" : "Close";
     const move = percent.format(point.value / trade.p_in - 1);
-    readout.textContent = `${date.format(point.time * 1000)} · ${kind} ${cash.format(point.value)} · ${move} vs entry`;
+    readout.textContent = `${date.format(point.time * 1000)} · ${kind} ${cash.format(point.value)} · ${move} vs entry${result.saved ? " before costs" : ""}`;
   };
   const chart = LightweightCharts.createChart(host, {
     autoSize: true,

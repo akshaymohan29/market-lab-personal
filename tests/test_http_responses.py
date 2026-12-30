@@ -10,6 +10,20 @@ from app import Handler, STRATEGIES, SW, opportunities, stock_bookmarks
 
 
 class HttpResponseTests(unittest.TestCase):
+    def test_price_records_endpoint_is_independent_from_company_filings(self):
+        data = {"sym": "PARAS", "status": "ready", "high": {"price": 1662, "date": "2026-12-22"}}
+        with patch("app.price_extremes.report", return_value=data) as records, \
+             patch("app.RS.report", side_effect=AssertionError("company filings fetched")):
+            output = io.BytesIO()
+            self.handle_request(b"GET /api/research/extremes?sym=PARAS&fresh=1 HTTP/1.1\r\nHost: localhost\r\n\r\n", output)
+            headers, body = output.getvalue().split(b"\r\n\r\n", 1)
+            self.assertIn(b"200 OK", headers)
+            self.assertEqual(json.loads(body), data)
+            records.assert_called_once_with("PARAS", fresh=True)
+        output = io.BytesIO()
+        self.handle_request(b"GET /api/research/extremes?sym=..%2FPARAS HTTP/1.1\r\nHost: localhost\r\n\r\n", output)
+        self.assertIn(b"400 Bad Request", output.getvalue())
+
     def test_stock_bookmarks_survive_local_address_changes_and_legacy_imports(self):
         def request(host, body=None, origin=None):
             method = "GET" if body is None else "POST"
@@ -97,6 +111,16 @@ class HttpResponseTests(unittest.TestCase):
         handler.wfile = output
         handler.handle_one_request()
         return handler
+
+    def test_recent_swing_table_serves_saved_aggregates_without_running_another_scan(self):
+        data = {"through": "2026-12-29", "rows": [{"rule": "Example"}]}
+        with patch.object(SW.swing_challenge, "recent_report", return_value=data):
+            output = io.BytesIO()
+            self.handle_request(b"GET /swing-recent.json HTTP/1.1\r\nHost: localhost\r\n\r\n", output)
+            headers, body = output.getvalue().split(b"\r\n\r\n", 1)
+            self.assertIn(b"200 OK", headers)
+            self.assertIn(b"Cache-Control: no-store", headers)
+            self.assertEqual(json.loads(body), data)
 
     def test_chart_catalogues_do_not_require_saved_reports(self):
         with patch("app.SW.summary", side_effect=AssertionError("read saved report")), patch("app.M.DATA") as data:

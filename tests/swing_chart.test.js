@@ -14,6 +14,115 @@ const midnight = Date.parse("2026-12-16T00:00:00+05:30") / 1000;
 const morning = midnight + 9 * 3600 + 15 * 60;
 const sessions = new Map([[swingSession(midnight), midnight]]);
 
+test("returning to a strategy preserves its selected version ahead of the ranked exit", () => {
+  const {createStrategyExitMemory, BREADTH_STRATEGY} = runInNewContext(source + "\n({createStrategyExitMemory, BREADTH_STRATEGY})");
+  const memory = createStrategyExitMemory();
+  const defaults = {[BREADTH_STRATEGY]:"breadth_run30"};
+  memory.remember(BREADTH_STRATEGY, "breadth_growth30");
+  const bull = memory.choose("Bull flag", {ranked:"rr3_40", defaults});
+  assert.equal(bull, "rr3_40");
+  memory.remember("Bull flag", bull);
+  assert.equal(memory.choose(BREADTH_STRATEGY, {ranked:"breadth_run30", defaults}), "breadth_growth30");
+  assert.equal(memory.choose("Bull flag", {defaults}), "rr3_40");
+  // An intentional version change takes precedence and becomes the next remembered selection.
+  const earlier = memory.choose(BREADTH_STRATEGY, {explicit:"breadth_run30", defaults});
+  memory.remember(BREADTH_STRATEGY, earlier);
+  assert.equal(memory.choose(BREADTH_STRATEGY, {ranked:"breadth_growth30", defaults}), "breadth_run30");
+  // A later radar link explicitly selects the experiment again.
+  assert.equal(memory.choose(BREADTH_STRATEGY, {explicit:"breadth_growth30", defaults}), "breadth_growth30");
+});
+
+test("saved simulations and ordinary default exits stay independent across switches", () => {
+  const {createStrategyExitMemory, BREADTH_STRATEGY, BREADTH_SAVED} = runInNewContext(
+    source + "\n({createStrategyExitMemory, BREADTH_STRATEGY, BREADTH_SAVED})");
+  const memory = createStrategyExitMemory();
+  const defaults = {[BREADTH_STRATEGY]:"breadth_run30"};
+  memory.remember(BREADTH_STRATEGY, "");
+  assert.equal(memory.choose(BREADTH_STRATEGY, {defaults}), "breadth_run30");
+  memory.remember(BREADTH_STRATEGY, BREADTH_SAVED);
+  assert.equal(memory.choose("Pullback to 20 EMA", {defaults}), "");
+  memory.remember("Pullback to 20 EMA", "");
+  assert.equal(memory.choose(BREADTH_STRATEGY, {ranked:"breadth_run30", defaults}), BREADTH_SAVED);
+  assert.equal(memory.choose("Pullback to 20 EMA", {ranked:"rr3_40", defaults}), "");
+  assert.equal(memory.choose("Bull flag", {explicit:"", ranked:"rr3_40", defaults}), "");
+});
+
+test("custom versions have distinct labels in both exit lists and trade details", () => {
+  const {swingExitChoices, swingExitLabel, BREADTH_STRATEGY} = runInNewContext(
+    source + "\n({swingExitChoices, swingExitLabel, BREADTH_STRATEGY})");
+  const exits = {rr3_40:"3R", breadth_run30:"+10.5%", breadth_growth30:"+20.5%"};
+  const labels = new Map(swingExitChoices(exits, BREADTH_STRATEGY));
+  assert.match(labels.get("breadth_growth30"), /Experimental revision.*20\.5%/);
+  assert.match(labels.get("breadth_run30"), /Earlier version.*10\.5%/);
+  assert.equal(swingExitLabel("rr3_40", "3R"), "3R");
+});
+
+test("every Swing Lab link selects the allocated trade by stock and entry date with its own costs", () => {
+  const {savedSwingChart, savedSwingSummary, renderOpenSwingTrade} = runInNewContext(
+    source + "\n({savedSwingChart, savedSwingSummary, renderOpenSwingTrade})"
+  );
+  const report = JSON.parse(readFileSync(join(__dirname, "../web/swing-recent.json"), "utf8"));
+  const fills = report.rows.find(r => r.rule === report.name).simulations;
+  const date = time => new Date(swingSession(time) * 86400000).toISOString().slice(0, 10);
+  for (const row of fills) {
+    const chart = savedSwingChart(report, row.symbol, row.bought);
+    const t = chart.selected;
+    assert.equal(chart.exit, report.exit);
+    assert.equal(chart.summary.n, fills.filter(x => x.symbol === row.symbol).length);
+    assert.ok(chart.trades.includes(t));
+    assert.deepEqual([date(t.t_in), date(t.t_out), t.days, t.signal_date], [row.bought, row.sold, row.sessions, row.signal]);
+    assert.deepEqual([t.p_in, t.stop, t.target, t.p_out], [row.entry, row.stop, row.target, row.exit]);
+    assert.deepEqual([t.quantity, t.debit, t.pnl, t.goal_met], [row.quantity, row.debit, row.pnl, row.goal_met]);
+    assert.equal(t.pct.toFixed(2), (row.pnl / row.debit * 100).toFixed(2));
+  }
+  const craftsman = savedSwingChart(report, "CRAFTSMAN", "2026-01-12");
+  const t = craftsman.selected;
+  assert.deepEqual([t.p_in, t.p_out, t.days, t.quantity, t.pct, t.pnl], [7589, 7876.5, 30, 19, 3.44, 4979.05]);
+  for (const html of [savedSwingSummary(t), renderOpenSwingTrade(craftsman, t)]) {
+    assert.match(html, /Below goal/);
+    assert.match(html, /3\.44%/);
+    assert.match(html, /4,979\.05/);
+    assert.doesNotMatch(html, /7,854\.73|3\.16%/);
+  }
+  // The old 1 ATR replay allowed another entry while this position was still held.
+  assert.throws(() => savedSwingChart(report, "CRAFTSMAN", "2026-01-21"), /missing/);
+  assert.throws(() => savedSwingChart({...report, exit:"breadth_atr"}, "CRAFTSMAN"), /unavailable/);
+  assert.equal(savedSwingChart(report, "NO_FILLS").trades.length, 0);
+});
+
+test("dip chart distinguishes price gains, net hits and a server running the old exit", () => {
+  const {breadthScore, tradeGoalLabel, swingExitChoices, BREADTH_STRATEGY} = runInNewContext(
+    source + "\n({breadthScore, tradeGoalLabel, swingExitChoices, BREADTH_STRATEGY})"
+  );
+  const exits = {rr3_40:"3R", breadth_run30:"30 sessions", breadth_price30:"10%", breadth_atr:"Original"};
+  assert.equal(swingExitChoices(exits, BREADTH_STRATEGY).length, 4);
+  assert.equal(swingExitChoices(exits, "Bull flag").length, 1);
+  assert.match(breadthScore({win:80}), /Restart Market Lab/);
+  const html = breadthScore({goal_pct:10, goal_sessions:30, n:5, wins:0, win:0, profitable:2, price_runs:1, avg_net:-2.2});
+  for (const text of ["≥10% net / trade", "within 30 sessions", "0/5", "1/5", "Other gains 2", "-2.2%"]) assert.ok(html.includes(text));
+  assert.match(tradeGoalLabel({goal_met:false, pct:1}), /Below goal/);
+  assert.match(tradeGoalLabel({goal_met:false, pct:12, days:31}), /Beyond 30 sessions/);
+  assert.match(tradeGoalLabel({goal_met:true}), /Goal met/);
+  assert.equal(tradeGoalLabel({status:"OPEN"}), "");
+});
+
+test("the revised experiment opens its allocated trade with a 20.5% target and the same net profit", () => {
+  const {savedSwingChart} = runInNewContext(source + "\n({savedSwingChart})");
+  const report = JSON.parse(readFileSync(join(__dirname, "../web/swing-growth.json"), "utf8"));
+  for (const t of report.rows[0].simulations) {
+    const chart = savedSwingChart(report, t.symbol, t.bought);
+    assert.equal(chart.exit, "breadth_growth30");
+    assert.match(chart.exit_name, /Experimental/);
+    const selected = chart.selected;
+    assert.equal(selected.pct.toFixed(2), t.net_pct.toFixed(2));
+    assert.equal(selected.goal_met, t.goal_met);
+    assert.equal(selected.pnl, t.pnl);
+    assert.equal(selected.target, t.target);
+    assert.equal(selected.days, t.sessions);
+    assert.equal(selected.quantity, t.quantity);
+  }
+});
+
 test("legacy daily charts use the trade window and end at the simulated fill", () => {
   const next = morning + 86400;
   const result = {sym: "TEST"};
