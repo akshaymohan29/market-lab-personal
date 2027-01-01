@@ -139,6 +139,8 @@ same panel at any time.
 
   When the main history omits the listing day, the app checks the dated NSE bhavcopy and official ticker-change records. Listing prices have a separate local cache so older server responses can still display verified prices. Missing or temporarily unavailable archives receive an explicit status. Recovering a listing-day price leaves the high/low coverage dates unchanged.
 
+  If no traded quote is found on the listing date, the lookup checks the following seven calendar days. A later quote is labelled **First recorded price**, with its actual date, while **NSE listing date** remains unchanged. If those exchange records still cannot verify a quote, the price remains unavailable.
+
 ### Market-wide dip in an uptrend
 
 Open **Swing Lab → Market-wide dip in an uptrend** above Stocks in Radar. Strategy #24 counts a hit when an individual trade earns **at least 10% after estimated costs within 30 trading sessions**. The table shows each simulated sale, including smaller gains and losses. Filter by closing year or result to inspect individual trades. The default simulates a 10.5% price target, a stop two average true ranges below entry and a maximum hold of 30 sessions. Charts also offer an exact 10% price target and the original one-ATR exit. The [historical test and trade logs](docs/swing-breadth.md) compare the results with the other 23 rules.

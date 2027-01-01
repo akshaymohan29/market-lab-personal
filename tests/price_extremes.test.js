@@ -65,6 +65,7 @@ test("a legacy null listing price uses the separately verified listing-day recor
   const urls = [];
   const helper = ui(async url => {
     urls.push(url);
+    if (url.startsWith("/listing-prices-v3/")) return {ok:false};
     return {ok:true, json:async () => url.startsWith("/api/") ? older :
       {sym:"YESBANK", version:2, date:"2005-07-12", status:"ready", price:65.9}};
   });
@@ -72,7 +73,7 @@ test("a legacy null listing price uses the separately verified listing-day recor
   assert.equal(result.listing_price.price, 65.9);
   assert.equal(result.coverage.start, "2010-01-04");
   assert.equal(result.scope, "recorded");
-  assert.deepEqual(urls, ["/api/research/extremes?sym=YESBANK", "/listing-prices/YESBANK.json"]);
+  assert.deepEqual(urls, ["/api/research/extremes?sym=YESBANK", "/listing-prices-v3/YESBANK.json", "/listing-prices/YESBANK.json"]);
   assert.match(helper.render(result), /Listing price<b>₹65\.90/);
 });
 
@@ -84,5 +85,24 @@ test("archive fallbacks reject a different stock, listing date or invalid price"
     assert.equal((await helper.load("PARAS")).listing_price, null);
   }
   assert.match(ui().render({...older,listing_price_status:"temporarily_unavailable"}), /Listing archive temporarily unavailable/);
-  assert.match(ui().render({...older,listing_price_status:"not_found"}), /No listing-day trading record found/);
+  assert.match(ui().render({...older,listing_price_status:"not_found"}), /No verified quote in the listing week/);
+  assert.match(ui().render({...older,listing_price_status:"not_found"}), /Listing price<b>Not verified/);
+});
+
+test("a later first-recorded quote is labelled with its own date and keeps the listing date", async () => {
+  const data = {...record,sym:"EIHOTEL",listing_price:null,
+    coverage:{listing:"1995-02-08",start:"2010-01-04",end:"2026-12-31"}};
+  const quote = {sym:"EIHOTEL",version:3,status:"ready",price:400,date:"1995-02-09",
+    listing_date:"1995-02-08",kind:"first_recorded_after_listing"};
+  const helper = ui(async url => ({ok:true,json:async () => url.startsWith("/api/") ? data : quote}));
+  const loaded = await helper.load("EIHOTEL");
+  const html = helper.render(loaded);
+  assert.match(html,/NSE listing date<b>8 Feb 1995/);
+  assert.match(html,/First recorded price<b>₹400\.00/);
+  assert.match(html,/NSE open 9 Feb 1995/);
+  assert.doesNotMatch(html,/First-day NSE open/);
+  for (const invalid of [{...quote,date:"1995-02-07"},{...quote,date:"1995-03-01"},{...quote,listing_date:"1995-02-01"}]) {
+    const other = ui(async url => ({ok:true,json:async () => url.startsWith("/api/") ? data : invalid}));
+    assert.equal((await other.load("EIHOTEL")).listing_price,null);
+  }
 });

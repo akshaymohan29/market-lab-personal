@@ -11,6 +11,7 @@ from datetime import date, datetime, timedelta
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from pathlib import Path
 from tempfile import NamedTemporaryFile
+from urllib.error import HTTPError
 from urllib.parse import quote, urlencode
 
 from . import bars
@@ -20,7 +21,8 @@ CACHE = market.DATA / "research" / "price-extremes"
 PUBLIC = Path(__file__).resolve().parents[1] / "web" / "price-extremes"
 TTL = 20 * 60
 NSE = "https://www.nseindia.com/api/"
-LISTING_VERSION = 2
+LISTING_VERSION = 3
+LISTING_SEARCH_DAYS = 7
 SYMBOL_CHANGES = "https://nsearchives.nseindia.com/content/equities/symbolchange.csv"
 
 
@@ -165,9 +167,7 @@ def symbol_at_listing(symbol, listed):
 
 
 def archive_listing_price(symbol, listed):
-    rows = listing_rows(listed)
-
-    def matching(ticker):
+    def matching(rows, ticker, when):
         matches = []
         series = ("EQ", "BE", "BZ", "SM", "ST")
         for row in rows:
@@ -175,7 +175,7 @@ def archive_listing_price(symbol, listed):
                 continue
             group = row.get("SERIES", row.get("SCTYSRS"))
             stamp = row.get("TIMESTAMP", row.get("TRADDT"))
-            if group not in series or not stamp or day(stamp) != listed:
+            if group not in series or not stamp or day(stamp) != when:
                 continue
             opening = number(row.get("OPEN", row.get("OPNPRIC")))
             high = number(row.get("HIGH", row.get("HGHPRIC")))
@@ -186,20 +186,34 @@ def archive_listing_price(symbol, listed):
             matches.append((series.index(group), opening, group))
         return matches
 
-    ticker = symbol
-    matches = matching(ticker)
-    if not matches:
-        ticker = symbol_at_listing(symbol, listed)
-        matches = matching(ticker) if ticker != symbol else []
-    if not matches:
-        raise LookupError("No trading record on the stated NSE listing date.")
-    priority = min(item[0] for item in matches)
-    selected = [item for item in matches if item[0] == priority]
-    if len({item[1] for item in selected}) != 1:
-        raise ValueError("Conflicting NSE listing-day opening prices.")
-    _, opening, group = selected[0]
-    return dict(price=float(opening.quantize(Decimal(".01"), rounding=ROUND_HALF_UP)), date=str(listed),
-                source="NSE listing-day bhavcopy", source_url=archive_url(listed), symbol=ticker, series=group)
+    for offset in range(LISTING_SEARCH_DAYS + 1):
+        when = listed + timedelta(days=offset)
+        if when.weekday() >= 5:
+            continue
+        try:
+            rows = listing_rows(when)
+        except HTTPError as error:
+            if error.code == 404:
+                continue
+            raise
+        ticker = symbol
+        matches = matching(rows, ticker, when)
+        if not matches:
+            ticker = symbol_at_listing(symbol, when)
+            matches = matching(rows, ticker, when) if ticker != symbol else []
+        if not matches:
+            continue
+        priority = min(item[0] for item in matches)
+        selected = [item for item in matches if item[0] == priority]
+        if len({item[1] for item in selected}) != 1:
+            raise ValueError("Conflicting NSE listing-day opening prices.")
+        _, opening, group = selected[0]
+        record = dict(price=float(opening.quantize(Decimal(".01"), rounding=ROUND_HALF_UP)), date=str(when),
+                      source="NSE listing-day bhavcopy", source_url=archive_url(when), symbol=ticker, series=group)
+        if when != listed:
+            record.update(listing_date=str(listed), kind="first_recorded_after_listing", source="NSE daily bhavcopy")
+        return record
+    raise LookupError("No verified opening quote in the listing week's exchange files.")
 
 
 def add_listing_price(result):
@@ -211,7 +225,7 @@ def add_listing_price(result):
     if cached.exists():
         saved = json.loads(cached.read_text())
         if (saved.get("version") != LISTING_VERSION or saved.get("sym") != symbol or
-                saved.get("date") != str(listed) or
+                saved.get("listing_date", saved.get("date")) != str(listed) or
                 saved.get("status") not in ("ready", "not_found", "temporarily_unavailable") or
                 (saved.get("status") == "ready" and (number(saved.get("price")) or 0) <= 0)):
             saved = None
@@ -234,7 +248,8 @@ def add_listing_price(result):
     write(cached, record)
     # A separate immutable snapshot also supports a server that has not been restarted yet.
     write(PUBLIC.parent / "listing-prices" / (symbol + ".json"), record)
-    result["listing_price"] = {key: record[key] for key in ("price", "date")} if record["status"] == "ready" else None
+    write(PUBLIC.parent / f"listing-prices-v{LISTING_VERSION}" / (symbol + ".json"), record)
+    result["listing_price"] = {key: record[key] for key in ("price", "date", "listing_date", "kind") if key in record} if record["status"] == "ready" else None
     result["listing_price_status"] = record["status"]
     result["listing_price_version"] = LISTING_VERSION
     if record["status"] == "ready":

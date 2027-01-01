@@ -90,7 +90,7 @@ class PriceExtremesTests(unittest.TestCase):
                 get.side_effect = [details, [], history]
                 migrated = p.report("TEST")
                 self.assertEqual(migrated["listing_price"], dict(price=75, date="2020-01-01"))
-                self.assertEqual(migrated["listing_price_version"], 2)
+                self.assertEqual(migrated["listing_price_version"], 3)
             self.assertEqual(get.call_count, 9)
             get.side_effect = [details, [], history]
             with patch.object(p.market, "now_ist", return_value=now.replace(hour=16)):
@@ -144,7 +144,7 @@ class ListingArchiveTests(unittest.TestCase):
             get.assert_called_once()
             self.assertIn("/2005/JUL/cm12JUL2005bhav.csv.zip", get.call_args.args[0])
         published = json.loads((p.PUBLIC.parent / "listing-prices/YESBANK.json").read_text())
-        self.assertEqual((published["sym"], published["price"], published["version"]), ("YESBANK", 65.9, 2))
+        self.assertEqual((published["sym"], published["price"], published["version"]), ("YESBANK", 65.9, 3))
 
     def test_equity_series_takes_priority_and_wrong_dates_or_zero_volume_are_skipped(self):
         rows = [self.row(symbol="LUPIN", date="10-SEP-2001", opening="80.8", series="BE"),
@@ -182,11 +182,13 @@ class ListingArchiveTests(unittest.TestCase):
             self.assertEqual(get.call_count, 2)
 
     def test_missing_records_never_become_a_different_stocks_or_first_cached_price(self):
-        changes = b"NAME OF THE COMPANY,OLD SYMBOL,NEW SYMBOL,EFFECTIVE DATE\n"
-        with patch.object(p.market, "get", side_effect=[self.archive([self.row(symbol="OTHER")]), changes]):
+        with patch.object(p, "listing_rows", return_value=[self.row(symbol="OTHER")]) as days, \
+             patch.object(p, "symbol_at_listing", return_value="YESBANK"):
             result = p.add_listing_price(self.result())
         self.assertIsNone(result["listing_price"])
         self.assertEqual(result["listing_price_status"], "not_found")
+        self.assertEqual(days.call_count, 6)
+        self.assertLessEqual(days.call_args.args[0], p.day("2005-07-12") + p.timedelta(days=7))
 
     def test_conflicting_exchange_records_do_not_choose_a_random_open(self):
         with patch.object(p.market, "get", return_value=self.archive([self.row(), self.row(opening="70")])):
@@ -195,11 +197,33 @@ class ListingArchiveTests(unittest.TestCase):
         self.assertEqual(result["listing_price_status"], "temporarily_unavailable")
 
     def test_another_stocks_cached_record_cannot_supply_a_listing_price(self):
-        p.write(p.CACHE / "listing-prices/YESBANK.json", dict(sym="OTHER", version=2,
+        p.write(p.CACHE / "listing-prices/YESBANK.json", dict(sym="OTHER", version=p.LISTING_VERSION,
                 status="ready", date="2005-07-12", price=99, fetched=0))
         with patch.object(p.market, "get", return_value=self.archive([self.row()])):
             result = p.add_listing_price(self.result())
         self.assertEqual(result["listing_price"], dict(price=65.9, date="2005-07-12"))
+
+    def test_next_recorded_quote_keeps_both_admission_date_and_actual_price_date(self):
+        listed = p.day("2005-07-12")
+        def rows(when):
+            return [self.row(symbol="OTHER")] if when == listed else [self.row(date="13-JUL-2005")]
+        with patch.object(p, "listing_rows", side_effect=rows), \
+             patch.object(p, "symbol_at_listing", return_value="YESBANK"):
+            result = p.add_listing_price(self.result())
+        self.assertEqual(result["listing_price"], dict(price=65.9, date="2005-07-13",
+                listing_date="2005-07-12", kind="first_recorded_after_listing"))
+        self.assertEqual(result["coverage"]["listing"], "2005-07-12")
+        self.assertEqual(result["scope"], "recorded")
+        self.assertIn("cm13JUL2005", result["listing_price_source"]["source_url"])
+        with patch.object(p, "listing_rows", side_effect=AssertionError("Cached quote was lost")):
+            self.assertEqual(p.add_listing_price(self.result())["listing_price"], result["listing_price"])
+
+    def test_blocked_archives_stop_without_searching_more_days(self):
+        error = p.HTTPError("https://nsearchives.nseindia.com/", 403, "blocked", {}, None)
+        with patch.object(p, "listing_rows", side_effect=error) as rows:
+            result = p.add_listing_price(self.result())
+        self.assertEqual(result["listing_price_status"], "temporarily_unavailable")
+        rows.assert_called_once()
 
 
 if __name__ == "__main__":

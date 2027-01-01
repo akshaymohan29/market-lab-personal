@@ -9,6 +9,13 @@
       timeZone:"UTC", day:"numeric", month:"short", year:"numeric"
     });
   };
+  const validListing = (opening, listed) => {
+    if (!Number.isFinite(opening?.price) || opening.price <= 0 || date(listed) === "Date unavailable" ||
+        date(opening.date) === "Date unavailable") return false;
+    if (opening.date === listed) return true;
+    const gap = (Date.parse(opening.date) - Date.parse(listed)) / 86400000;
+    return opening.kind === "first_recorded_after_listing" && opening.listing_date === listed && gap > 0 && gap <= 7;
+  };
   function render(data) {
     const ready = data?.status === "ready";
     const full = ready && data.scope === "all_time";
@@ -22,35 +29,38 @@
       (full ? " · From listing" : " · Full listing history unavailable") : "";
     const listed = ready ? date(data.coverage?.listing) : data ? "Unavailable" : "Loading…";
     const opening = data?.listing_price;
-    const validOpen = ready && Number.isFinite(opening?.price) && opening.price > 0 &&
-      opening.date === data.coverage?.listing && date(opening.date) !== "Date unavailable";
+    const validOpen = ready && validListing(opening, data.coverage?.listing);
+    const laterOpen = validOpen && opening.date !== data.coverage?.listing;
     const missingOpen = data?.listing_price_status === "temporarily_unavailable" ? "Listing archive temporarily unavailable" :
-      data?.listing_price_status === "not_found" ? "No listing-day trading record found" : "Listing-day price unavailable";
+      data?.listing_price_status === "not_found" ? "No verified quote in the listing week" : "Listing-day price unavailable";
     // All labels and notes are produced here, without inserting provider text.
     return '<div class="rp-kv">' + tile("high", full || !ready ? "All-time high" : "Recorded high") +
       tile("low", full || !ready ? "All-time low" : "Recorded low") +
       '<div>NSE listing date<b>' + listed + "</b></div>" +
-      "<div>Listing price<b>" + (validOpen ? cash.format(opening.price) : "—") + "</b><span>" +
-      (validOpen ? "First-day NSE open · original" : ready ? missingOpen : data ? "History unavailable" : "Loading history…") + "</span></div></div>" +
+      "<div>" + (laterOpen ? "First recorded price" : "Listing price") + "<b>" + (validOpen ? cash.format(opening.price) : ready ? "Not verified" : "—") + "</b><span>" +
+      (laterOpen ? "NSE open " + date(opening.date) + " · original" : validOpen ? "First-day NSE open · original" : ready ? missingOpen : data ? "History unavailable" : "Loading history…") + "</span></div></div>" +
       (detail ? '<div class="muted" style="font-size:10px;margin:4px 0 6px">' + detail + "</div>" : "");
   }
   async function withListingPrice(data, sym) {
-    if (Number.isFinite(data.listing_price?.price) && data.listing_price.price > 0 &&
-        data.listing_price.date === data.coverage?.listing) return data;
-    try {
-      const response = await fetch("/listing-prices/" + encodeURIComponent(sym) + ".json",
-        {cache:"no-store", signal:AbortSignal.timeout(5000)});
-      if (!response.ok) return data;
-      const listing = await response.json();
-      if (listing.sym !== sym || listing.version !== 2 || listing.date !== data.coverage?.listing ||
-          date(listing.date) === "Date unavailable") return data;
-      if (listing.status === "ready" && Number.isFinite(listing.price) && listing.price > 0) {
-        return {...data, listing_price:{price:listing.price, date:listing.date}, listing_price_status:"ready"};
-      }
-      if (["not_found", "temporarily_unavailable"].includes(listing.status)) {
-        return {...data, listing_price_status:listing.status};
-      }
-    } catch {}
+    if (validListing(data.listing_price, data.coverage?.listing)) return data;
+    for (const directory of ["/listing-prices-v3/", "/listing-prices/"]) {
+      try {
+        const response = await fetch(directory + encodeURIComponent(sym) + ".json",
+          {cache:"no-store", signal:AbortSignal.timeout(5000)});
+        if (!response.ok) continue;
+        const listing = await response.json();
+        if (listing.sym !== sym || ![2, 3].includes(listing.version) ||
+            (listing.listing_date || listing.date) !== data.coverage?.listing) continue;
+        if (listing.status === "ready" && validListing(listing, data.coverage?.listing)) {
+          const opening = {price:listing.price, date:listing.date};
+          if (listing.kind) Object.assign(opening, {kind:listing.kind, listing_date:listing.listing_date});
+          return {...data, listing_price:opening, listing_price_status:"ready"};
+        }
+        if (["not_found", "temporarily_unavailable"].includes(listing.status)) {
+          return {...data, listing_price_status:listing.status};
+        }
+      } catch {}
+    }
     return data;
   }
   async function load(sym) {
